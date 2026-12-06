@@ -41,16 +41,16 @@ export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: "WhoKnows: who wrote this? Ask your team's agents.",
   description:
-    "Every engineer gets an agent that answers from what they've already written, asks before sharing, and waits when they're busy. Play the demo in your browser.",
+    "Your agent asks your team's agents, so you don't have to. Answers come with the source, and people only get pinged when their own rules say so. Play the demo in your browser.",
   authors: [{ name: "Aadharsh Arunn" }, { name: "Swayam Vinod Sugandhi" }],
   creator: "Aadharsh Arunn",
   openGraph: {
     title: "WhoKnows",
-    description: "Every engineer gets an agent that answers with the source and waits when they're busy. Play the demo: the real engine runs in your browser.",
+    description: "Your agent asks your team's agents, so you don't have to. Play the demo: the real engine runs in your browser.",
     type: "website",
     url: site,
   },
-  twitter: { card: "summary_large_image", title: "WhoKnows", description: "Who wrote this? Ask your team's agents." },
+  twitter: { card: "summary_large_image", title: "WhoKnows", description: "Who wrote this? Your agent asks your team's agents." },
 };
 
 export const viewport: Viewport = {

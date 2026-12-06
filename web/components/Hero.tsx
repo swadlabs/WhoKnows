@@ -214,7 +214,7 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
 
       <div className={s.action}>
         <p className={s.sub} data-hero-sub="">
-          Every engineer gets an agent. It answers from what they&apos;ve already written, and waits when they&apos;re busy.
+          Your agent asks your team&apos;s agents, so you don&apos;t have to. People only get pinged when their own rules say so.
         </p>
         <a ref={arrow} href="#mission" className={s.arrow} data-cursor="Start" onClick={start}>
           <svg viewBox="0 0 100 100" aria-hidden="true">

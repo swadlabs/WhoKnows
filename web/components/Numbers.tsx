@@ -160,7 +160,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
           </thead>
           <tbody>
             <tr>
-              <th scope="row">Night pings in 5 weeks</th>
+              <th scope="row">Pings while people were busy, in 5 weeks</th>
               {ARMS.map((arm) => (
                 <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined}>
                   {n(a[arm.id].night_pings)}

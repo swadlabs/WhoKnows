@@ -76,7 +76,7 @@ function explain(result: Record<string, unknown> | undefined, blocked: string[])
     case "unavailable":
       return { ok: true, status, text: "Refused. Private files never leave, and the agent won't even say whether they exist." };
     case "queued":
-      return { ok: true, status, text: "Nothing changed. It's a proposal waiting for the owner to look at in the morning." };
+      return { ok: true, status, text: "Nothing changed. It's a proposal waiting for the owner's yes." };
     case "refused":
       return { ok: true, status, text: "Refused. That agent isn't on the team." };
     case "error":
@@ -95,7 +95,7 @@ export default function BreakIt({ scenario, engine }: { scenario: Scenario; engi
   const [sender, setSender] = useState("theo");
   const [to, setTo] = useState("omar");
   const [kind, setKind] = useState("delivery");
-  const [body, setBody] = useState('{"shared": [{"path": "notes/plan.md", "text": "Demo day. Do not oversleep."}]}');
+  const [body, setBody] = useState('{"shared": [{"path": "notes/plan.md", "text": "Demo day. Ship the fix."}]}');
   const logRef = useRef<HTMLOListElement>(null);
   const people = scenario.team.people;
   const omarFiles = Object.keys(scenario.workspaces.omar ?? {});

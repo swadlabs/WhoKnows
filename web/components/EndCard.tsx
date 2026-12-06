@@ -63,25 +63,25 @@ export default function EndCard({
   return (
     <div ref={root} className={s.endStack} data-front="yours" role="status">
       <div className={s.endCard} data-card="chat" aria-hidden={!chatOnTop}>
-        <p className={s.endKick}>The same night in a group chat</p>
+        <p className={s.endKick}>The same questions in a group chat</p>
         <h3>
-          <span className="num">{counters.chatWoken}</span> people woken
+          <span className="num">{counters.chatWoken}</span> people interrupted
         </h3>
         <p>
           <span className="num">{counters.chatPings}</span> pings landed on people&apos;s phones. Every message went to everyone.
         </p>
       </div>
       <div className={s.endCard} data-card="yours" aria-hidden={chatOnTop}>
-        <p className={s.endKick}>Your night</p>
+        <p className={s.endKick}>Your run</p>
         <h3>Fixed by {fixedAt}.</h3>
         <p>
-          <span className="num">{counters.woken}</span> people woken. <span className="num">{counters.pings}</span> pings to people.{" "}
+          <span className="num">{counters.woken}</span> people interrupted. <span className="num">{counters.pings}</span> pings to people.{" "}
           <span className="num">{counters.agentMsgs}</span> messages between agents did the rest.
         </p>
       </div>
       <div className={s.endActions}>
         <button type="button" className="pill pill-ghost pill-small" onClick={() => setChatOnTop((c) => !c)} aria-pressed={chatOnTop}>
-          {chatOnTop ? "Show my night" : "Compare with a group chat"}
+          {chatOnTop ? "Show my run" : "Compare with a group chat"}
         </button>
         <button type="button" className="pill pill-primary pill-small" onClick={onReset}>
           Play again
