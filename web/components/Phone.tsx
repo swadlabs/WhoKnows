@@ -136,7 +136,7 @@ export default function Phone({
       <div className={s.phoneTop}>
         <span className={s.phoneName}>{first}</span>
         <span className={s.phoneState} data-awake={awake || undefined}>
-          {awake ? "Awake" : <><Moon size={12} strokeWidth={1.75} aria-hidden="true" /> Asleep</>}
+          {awake ? "Free" : <><Moon size={12} strokeWidth={1.75} aria-hidden="true" /> Busy</>}
         </span>
       </div>
 
@@ -201,12 +201,12 @@ export default function Phone({
         <div className={s.lock}>
           <span className={s.lockTime}>{time}</span>
           <span className={s.lockLine}>
-            <Moon size={14} strokeWidth={1.75} aria-hidden="true" /> Asleep{until ? ` until ${until}` : ""}
+            <Moon size={14} strokeWidth={1.75} aria-hidden="true" /> Busy{until ? ` until ${until}` : ""}
           </span>
           <span className={s.lockSub}>Do not disturb. Nothing gets through.</span>
           {held.length > 0 && (
             <div className={s.heldStack}>
-              <span className={s.heldTitle}>Waiting for the morning</span>
+              <span className={s.heldTitle}>Waiting until they&apos;re free</span>
               {held.map((h, i) => (
                 <div key={i} className={s.heldItem}>
                   <Lock size={12} strokeWidth={1.75} aria-hidden="true" />

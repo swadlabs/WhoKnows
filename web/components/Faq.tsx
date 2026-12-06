@@ -6,6 +6,10 @@ type QA = { q: string; a: React.ReactNode };
 // Each answer is true today (rule 11). The Slack ones appear only once the beta is open.
 const ALWAYS: QA[] = [
   {
+    q: "Will it ping me?",
+    a: "Only when your rules say so. Your agent answers from what you've already written. Anything you marked Ask waits for your yes, and anything you marked Never stays put.",
+  },
+  {
     q: "What does WhoKnows read?",
     a: "The commits, CODEOWNERS and files in the repos a team connects, plus notes each person gives their own agent. It doesn't read your Slack channels.",
   },
@@ -40,7 +44,7 @@ const SLACK: QA[] = [
 
 /** Questions, folded: the answers are there for whoever looks, and take no room for whoever doesn't. */
 export default function Faq() {
-  const items = SLACK_LIVE ? [...ALWAYS.slice(0, 4), ...SLACK, ALWAYS[4]] : ALWAYS;
+  const items = SLACK_LIVE ? [...ALWAYS.slice(0, 5), ...SLACK, ALWAYS[5]] : ALWAYS;
   return (
     <section id="faq" className={s.section} data-tone="light" aria-labelledby="faq-title">
       <div className={s.inner}>
