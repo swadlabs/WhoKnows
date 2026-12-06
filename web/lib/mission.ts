@@ -24,7 +24,7 @@ export const BEATS: Beat[] = [
     label: "Ask Omar's agent to make charge.py send the same Idempotency-Key on every retry",
     calls: [["skip_to", "01:35"], ["say", "Ask Omar's agent to make charge.py send the same Idempotency-Key on every retry"]],
     then: {
-      caption: "1:38 AM. Theo, still up, asks Omar's agent for a different fix to the same lines.",
+      caption: "1:38 AM. Theo asks Omar's agent for a different fix to the same lines.",
       calls: [["skip_to", "01:38"], ["play", "theo", "tell omar's agent to drop the retry from charge.py for the demo"]],
     },
   },
@@ -37,7 +37,7 @@ export const BEATS: Beat[] = [
   {
     id: "sleep",
     kind: "sleep",
-    label: "Sleep until 7:00 AM",
+    label: "Skip ahead to 7:00 AM",
     calls: [
       ["skip_to", "06:31"],
       ["play", "priya", "I need 10 min with Omar before the demo"],

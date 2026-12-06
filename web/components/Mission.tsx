@@ -389,7 +389,7 @@ export default function Mission({
           <input type="checkbox" checked={groupChat} onChange={(e) => onGroupChat(e.target.checked)} />
           <span className={s.switch} aria-hidden="true" />
           Group chat mode
-          <span className={s.toggleHint}>see what the same night costs in a group chat</span>
+          <span className={s.toggleHint}>see what the same questions cost in a group chat</span>
         </label>
         <span className={s.engine} data-state={engineState}>
           <i aria-hidden="true" />
