@@ -31,7 +31,7 @@ const norm = (t: string) => t.trim().toLowerCase().replace(/[?.!]+$/, "");
 function lastLine(night: NightState) {
   const seat = night.seat ?? "nina";
   const m = night.phones[seat]?.at(-1);
-  if (!m) return "The night is on";
+  if (!m) return "The demo is on";
   const first = m.text.split("\n")[0].split(". ")[0];
   return first.length > 80 ? `${first.slice(0, 77)}...` : first;
 }
