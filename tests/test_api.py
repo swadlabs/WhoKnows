@@ -177,6 +177,102 @@ class ApiTests(unittest.TestCase):
         self.assertIn("rate limit", reply.body["error"])
 
 
+class SharingTests(unittest.TestCase):
+    """Maya asks first. Sam asks, waits, and sees her words only after her yes."""
+
+    QUESTION = {"question": "who knows the upload retry?"}
+
+    def setUp(self):
+        self.accounts = Accounts(":memory:")
+        signin = SignIn("https://whoknows.test", b"s" * 32, env=ENV, fetch=FakeProviders())
+        self.app = App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: SHOP)
+        self.maya, self.sam = Browser(self.app), Browser(self.app)
+        self.maya.sign_in("github")
+        self.sam.sign_in("google")
+        team = self.maya.go("POST", "/api/teams", {"name": "Shop"}).body["id"]
+        self.sam.go("POST", "/api/join", {"code": self.maya.go("POST", f"/api/teams/{team}/invites").body["code"]})
+        self.maya.go("POST", f"/api/teams/{team}/connections", {"repo": "acme/shop"})
+        self.team = f"/api/teams/{team}"
+        self.sam_id = self.sam.go("GET", "/api/me").body["user"]["id"]
+
+    def tearDown(self):
+        for _, _, team in self.app._built.values():
+            team.close()
+        self.accounts.close()
+
+    def ask(self):
+        return self.sam.go("POST", f"{self.team}/ask", self.QUESTION).body
+
+    def waiting_request(self):
+        self.maya.go("POST", f"{self.team}/sharing", {"default": "ask"})
+        answer = self.ask()
+        self.assertEqual([w["person"] for w in answer["waiting"]], ["Maya Chen"])
+        return answer, answer["waiting"][0]["request"]
+
+    def test_by_default_maya_shares_and_nobody_waits(self):
+        self.assertEqual(self.maya.go("GET", f"{self.team}/sharing").body, {"default": "share", "always": []})
+        answer = self.ask()
+        self.assertTrue(any("backoff" in q["text"] for q in answer["quotes"]))
+        self.assertEqual(answer["waiting"], [])
+
+    def test_sam_waits_and_never_sees_the_words_until_maya_says_yes(self):
+        answer, rid = self.waiting_request()
+        self.assertNotIn("backoff", json.dumps(answer))
+        self.assertEqual(answer["notified"], 1)
+        self.assertEqual(self.maya.go("GET", "/api/me").body["waiting_on_you"], 1)
+        mine = self.sam.go("GET", f"{self.team}/requests").body["yours"][0]
+        self.assertEqual(mine["status"], "pending")
+        self.assertNotIn("quote", mine)
+        hers = self.maya.go("GET", f"{self.team}/requests").body["for_you"][0]
+        self.assertIn("backoff", hers["quote"])
+        self.assertEqual(hers["from"]["name"], "Sam Ortiz")
+        self.assertEqual([c["label"] for c in hers["choices"]], ["Always allow", "Allow once", "Deny"])
+        self.assertEqual(self.ask()["notified"], 0)  # asking again doesn't ping her twice
+        self.assertEqual(len(self.maya.go("GET", f"{self.team}/requests").body["for_you"]), 1)
+
+    def test_allow_once_shows_sam_that_quote_and_nothing_more(self):
+        _, rid = self.waiting_request()
+        self.assertEqual(self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "once"}).body["status"],
+                         "allowed")
+        mine = self.sam.go("GET", f"{self.team}/requests").body["yours"][0]
+        self.assertIn("backoff", mine["quote"])
+        self.assertEqual(self.maya.go("GET", "/api/me").body["waiting_on_you"], 0)
+        self.assertEqual(len(self.ask()["waiting"]), 1)  # the next time, she's asked again
+
+    def test_always_allow_lets_sam_through_from_now_on_until_she_takes_it_back(self):
+        _, rid = self.waiting_request()
+        reply = self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "always"}).body
+        self.assertEqual(reply["sharing"]["always"], [{"id": self.sam_id, "name": "Sam Ortiz"}])
+        answer = self.ask()
+        self.assertEqual(answer["waiting"], [])
+        self.assertTrue(any("backoff" in q["text"] for q in answer["quotes"]))
+        self.maya.go("DELETE", f"{self.team}/sharing/{self.sam_id}")
+        self.assertEqual(len(self.ask()["waiting"]), 1)
+
+    def test_deny_keeps_the_words_and_can_be_answered_only_once(self):
+        _, rid = self.waiting_request()
+        self.assertEqual(self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "deny"}).body["status"],
+                         "declined")
+        mine = self.sam.go("GET", f"{self.team}/requests").body["yours"][0]
+        self.assertEqual(mine["status"], "declined")
+        self.assertNotIn("quote", mine)
+        self.assertEqual(self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "once"}).status, 400)
+
+    def test_only_maya_can_answer_her_requests(self):
+        _, rid = self.waiting_request()
+        self.assertEqual(self.sam.go("POST", f"{self.team}/requests/{rid}", {"choice": "always"}).status, 404)
+        self.assertEqual(self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "maybe"}).status, 400)
+        self.assertEqual(self.maya.go("POST", f"{self.team}/sharing", {"default": "never"}).status, 400)
+        self.assertEqual(self.maya.go("POST", f"{self.team}/requests/r_0000000000000000", {"choice": "once"}).status,
+                         404)
+
+    def test_leaving_clears_what_was_waiting(self):
+        self.waiting_request()
+        self.sam.go("POST", f"{self.team}/leave")
+        self.assertEqual(self.maya.go("GET", f"{self.team}/requests").body["for_you"], [])
+        self.assertEqual(self.maya.go("GET", "/api/me").body["waiting_on_you"], 0)
+
+
 class Clock:
     def __init__(self):
         self.t = 1_000_000.0
