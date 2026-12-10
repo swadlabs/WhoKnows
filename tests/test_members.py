@@ -74,6 +74,42 @@ class MemberTeamTests(unittest.TestCase):
             self.team.ask("u_stranger", "anything?")
 
 
+class SharingRuleTests(unittest.TestCase):
+    """A member who asks first: their agent still says who knows, but holds their words back."""
+
+    QUESTION = "who knows the upload retry?"
+
+    def setUp(self):
+        self.team = MemberTeam([MAYA, LEE, NEW], [SHOP, DOCS], now=NOW)
+
+    def tearDown(self):
+        self.team.close()
+
+    def test_asking_first_holds_the_quote_but_still_points_at_maya(self):
+        result = self.team.ask("u_new", self.QUESTION, rules={"u_maya": {"*": "ask"}})
+        maya = next(w for w in result["who"] if w["person"] == "Maya Chen")
+        self.assertNotIn("backoff", maya["why"])  # the commit's own words wait too
+        self.assertIn("src/uploads/retry.py", maya["why"])
+        self.assertFalse(any("backoff" in q["text"] for q in result["quotes"]))
+        self.assertEqual([(h["owner"], h["path"]) for h in result["held"]], [("u_maya", "notes/commits.md")])
+        self.assertIn("backoff", result["held"][0]["text"])
+        self.assertEqual(result["blocked"], 0)
+
+    def test_a_teammate_maya_always_allows_gets_the_quote(self):
+        rules = {"u_maya": {"*": "ask", "u_new": "share"}}
+        result = self.team.ask("u_new", self.QUESTION, rules=rules)
+        self.assertTrue(any("backoff" in q["text"] for q in result["quotes"]))
+        self.assertEqual(result["held"], [])
+        other = self.team.ask("u_lee", self.QUESTION, rules=rules)  # Lee isn't on her list
+        self.assertFalse(any("backoff" in q["text"] for q in other["quotes"]))
+
+    def test_rules_apply_to_each_ask_without_a_rebuild(self):
+        self.team.ask("u_new", self.QUESTION, rules={"u_maya": {"*": "ask"}})
+        result = self.team.ask("u_new", self.QUESTION)
+        self.assertTrue(any("backoff" in q["text"] for q in result["quotes"]))
+        self.assertEqual(result["held"], [])
+
+
 class OwnerTests(unittest.TestCase):
     def test_matched_by_verified_email_or_github_login(self):
         self.assertEqual(owner_of({"emails": ["maya@example.com"]}, [MAYA]), MAYA)

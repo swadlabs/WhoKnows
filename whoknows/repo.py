@@ -30,7 +30,7 @@ from . import search
 from .agent import PersonalAgent
 from .cards import RANK, Card, Claim, when_words
 from .network import Network
-from .policy import Policy
+from .policy import ASK, Policy
 from .sources import LocalGit, SourceError, open_source
 from .workspace import Workspace
 
@@ -54,6 +54,7 @@ EMAIL = re.compile(r"<?[\w.+-]+@[\w-]+(\.[\w-]+)+>?")
 class RepoClaim(Claim):
     """A claim from one commit, with the words it is about: the file's path and what the commit said."""
     terms: frozenset = frozenset()
+    bare: str = ""  # the same line without the commit's own words, for someone who may not read them yet
 
 
 def path_words(path: str) -> set[str]:
@@ -170,8 +171,10 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None) 
         for f in c["files"]:
             more = times[(k, f)] - 1
             tail = f" (one of {more + 1} changes they made to it)" if more else ""
-            why = f"changed {f} {when_words(c['at'], now_dt)}: {c['subject']}{tail}"
-            cards[pid[k]].claims.append(RepoClaim(f, "touched", why, c["at"], part_terms[f] | said))
+            when = when_words(c["at"], now_dt)
+            why = f"changed {f} {when}: {c['subject']}{tail}"
+            cards[pid[k]].claims.append(RepoClaim(f, "touched", why, c["at"], part_terms[f] | said,
+                                                  bare=f"changed {f} {when}{tail}"))
 
     # CODEOWNERS handles are GitHub logins; match them to people by address or name where we can.
     def person_for(handle: str):
@@ -209,12 +212,15 @@ class RepoAgent(PersonalAgent):
     def first(self) -> str:
         return self.person["name"]
 
+    def search_words(self, question: str) -> str:
+        """What the question is about, without words like "code" or "fix" that every commit has."""
+        skip = GENERIC | self.net.common_words
+        words = re.findall(r"[A-Za-z0-9]+", question)
+        return " ".join(w for w in words if w.lower() not in skip and search.stem(w.lower()) not in skip)
+
     def on_question(self, body, sender):
         # Search the commit messages for what the question is about, not for words like "code" or "fix".
-        skip = GENERIC | self.net.common_words
-        words = re.findall(r"[A-Za-z0-9]+", body.get("question", ""))
-        kept = [w for w in words if w.lower() not in skip and search.stem(w.lower()) not in skip]
-        return super().on_question({**body, "question": " ".join(kept)}, sender)
+        return super().on_question({**body, "question": self.search_words(body.get("question", ""))}, sender)
 
     def on_who_knows(self, body, sender):
         want = search.terms(body.get("question", "")) - GENERIC - self.net.common_words
@@ -233,7 +239,12 @@ class RepoAgent(PersonalAgent):
         if not best:
             return {"answer": "no"}
         (score, _, _, when), claim = best
-        return {"answer": claim.level, "part": claim.part, "why": claim.why, "match": score, "when": when}
+        why = claim.why if self.open_to(sender) else (getattr(claim, "bare", "") or claim.why)
+        return {"answer": claim.level, "part": claim.part, "why": why, "match": score, "when": when}
+
+    def open_to(self, sender: str) -> bool:
+        """Whether my person's notes may be quoted to sender without asking them first."""
+        return all(self.policy.tier(p) != ASK or self.gate.allowed(p, sender) for p in self.ws.files())
 
 
 def _notes_text(commits: list) -> str:

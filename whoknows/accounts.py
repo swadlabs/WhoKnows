@@ -3,7 +3,8 @@
 Everything a hosted WhoKnows has to remember about who's who lives here, in
 SQLite: the people who signed up and the accounts they signed in with
 (GitHub, Google, Microsoft), the teams they made, who's on each one, invite
-codes, sign-in sessions, and the repos a team connected.
+codes, sign-in sessions, the repos a team connected, each person's sharing
+rules, and the requests waiting on their yes.
 
 Nothing in it is shared between teams. Session tokens are stored only as a
 hash, so a copy of the database can't be used to sign in as anyone, and invite
@@ -24,7 +25,11 @@ from pathlib import Path
 
 SESSION_DAYS = 30
 INVITE_DAYS = 7
+REQUEST_DAYS = 7
 DAY = 86400
+
+# How a person answers a request, in the order they're shown.
+CHOICES = [("always", "Always allow"), ("once", "Allow once"), ("deny", "Deny")]
 
 
 class AccountError(ValueError):
@@ -59,6 +64,14 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE TABLE IF NOT EXISTS connections (
     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), added_by TEXT NOT NULL,
     kind TEXT NOT NULL, ref TEXT NOT NULL, created REAL NOT NULL, UNIQUE (team_id, kind, ref));
+CREATE TABLE IF NOT EXISTS rules (
+    team_id TEXT NOT NULL REFERENCES teams(id), owner_id TEXT NOT NULL, viewer TEXT NOT NULL,
+    choice TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (team_id, owner_id, viewer));
+CREATE TABLE IF NOT EXISTS requests (
+    id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), owner_id TEXT NOT NULL,
+    asker_id TEXT NOT NULL, question TEXT NOT NULL, path TEXT NOT NULL, quote TEXT NOT NULL,
+    status TEXT NOT NULL, created REAL NOT NULL, answered REAL);
+CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
 REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
@@ -191,6 +204,9 @@ class Accounts:
                 len([m for m in self.members(team_id) if m["role"] == "owner"]) == 1 and len(self.members(team_id)) > 1:
             raise AccountError("You're the team's only owner. Make someone else an owner before you leave.")
         self._do("DELETE FROM members WHERE team_id = ? AND user_id = ?", (team_id, user_id))
+        self._do("DELETE FROM rules WHERE team_id = ? AND (owner_id = ? OR viewer = ?)", (team_id, user_id, user_id))
+        self._do("DELETE FROM requests WHERE team_id = ? AND status = 'pending' AND (owner_id = ? OR asker_id = ?)",
+                 (team_id, user_id, user_id))
         self._touch(team_id)
 
     # ----------------------------------------------------------- invites
@@ -244,3 +260,95 @@ class Accounts:
             raise AccountError("Only whoever connected it, or an owner, can take it away.")
         self._do("DELETE FROM connections WHERE id = ?", (connection_id,))
         self._touch(team_id)
+
+    # ------------------------------------------------------------- sharing
+
+    def rules(self, team_id: str) -> dict:
+        """Everyone's sharing rules on a team, the way members.MemberTeam takes them: {owner: {viewer: choice}}.
+        Viewer "*" is the person's default; any other viewer is a teammate they always allow."""
+        out: dict[str, dict] = {}
+        for r in self._all("SELECT owner_id, viewer, choice FROM rules WHERE team_id = ?", (team_id,)):
+            out.setdefault(r["owner_id"], {})[r["viewer"]] = r["choice"]
+        return out
+
+    def sharing(self, team_id: str, user_id: str) -> dict:
+        """One person's own settings: whether their agent shares or asks first, and who they always allow."""
+        mine = self.rules(team_id).get(user_id, {})
+        names = {m["id"]: m["name"] for m in self.members(team_id)}
+        always = [{"id": v, "name": names[v]} for v, c in mine.items() if v != "*" and c == "share" and v in names]
+        return {"default": mine.get("*", "share"), "always": sorted(always, key=lambda a: a["name"])}
+
+    def set_sharing(self, team_id: str, user_id: str, default: str) -> dict:
+        if default not in ("share", "ask"):
+            raise AccountError('Pick "share" (your agent quotes your commits on its own) or "ask" (it asks you first).')
+        self._rule(team_id, user_id, "*", default)
+        return self.sharing(team_id, user_id)
+
+    def forget_always(self, team_id: str, user_id: str, viewer: str) -> dict:
+        """Stop always allowing a teammate: from now on they get your default, like everyone else."""
+        self._do("DELETE FROM rules WHERE team_id = ? AND owner_id = ? AND viewer = ?", (team_id, user_id, viewer))
+        return self.sharing(team_id, user_id)
+
+    def _rule(self, team_id: str, owner_id: str, viewer: str, choice: str) -> None:
+        self._do("INSERT INTO rules (team_id, owner_id, viewer, choice, created) VALUES (?, ?, ?, ?, ?) "
+                 "ON CONFLICT (team_id, owner_id, viewer) DO UPDATE SET choice = excluded.choice",
+                 (team_id, owner_id, viewer, choice, time.time()))
+
+    # ------------------------------------------------------------ requests
+
+    def hold(self, team_id: str, owner_id: str, asker_id: str, question: str, path: str, quote: str) -> tuple[str, bool]:
+        """Keep what an agent wanted to share until its person says yes. The same thing asked again while the
+        first one is still waiting doesn't make a second request. Returns (request id, whether it's new)."""
+        same = self._one("SELECT id FROM requests WHERE team_id = ? AND owner_id = ? AND asker_id = ? AND path = ? "
+                         "AND quote = ? AND status = 'pending' AND created > ?",
+                         (team_id, owner_id, asker_id, path, quote, time.time() - REQUEST_DAYS * DAY))
+        if same:
+            return same["id"], False
+        rid = _id("r")
+        self._do("INSERT INTO requests (id, team_id, owner_id, asker_id, question, path, quote, status, created) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                 (rid, team_id, owner_id, asker_id, question[:500], path, quote[:4000], time.time()))
+        return rid, True
+
+    def requests(self, team_id: str, user_id: str) -> dict:
+        """What's waiting on you, and what you asked for: the newest first, from the last REQUEST_DAYS days."""
+        since = time.time() - REQUEST_DAYS * DAY
+        names = {m["id"]: m["name"] for m in self.members(team_id)}
+        rows = self._all("SELECT * FROM requests WHERE team_id = ? AND (owner_id = ? OR asker_id = ?) AND created > ? "
+                         "ORDER BY created DESC", (team_id, user_id, user_id, since))
+        for_you, yours = [], []
+        for r in rows:
+            if r["owner_id"] == user_id and r["status"] == "pending" and r["asker_id"] in names:
+                for_you.append({"id": r["id"], "from": {"id": r["asker_id"], "name": names[r["asker_id"]]},
+                                "question": r["question"], "path": r["path"], "quote": r["quote"],
+                                "asked": r["created"], "choices": [{"id": c, "label": l} for c, l in CHOICES]})
+            if r["asker_id"] == user_id and r["owner_id"] in names:
+                mine = {"id": r["id"], "to": {"id": r["owner_id"], "name": names[r["owner_id"]]},
+                        "question": r["question"], "status": r["status"], "asked": r["created"]}
+                if r["status"] == "allowed":  # only now does the asker see what was held back
+                    mine.update(path=r["path"], quote=r["quote"])
+                yours.append(mine)
+        return {"for_you": for_you, "yours": yours}
+
+    def waiting_on(self, user_id: str) -> int:
+        """How many requests are waiting on this person, across all their teams."""
+        row = self._one("SELECT COUNT(*) AS n FROM requests r JOIN members m ON m.team_id = r.team_id "
+                        "AND m.user_id = r.asker_id WHERE r.owner_id = ? AND r.status = 'pending' AND r.created > ?",
+                        (user_id, time.time() - REQUEST_DAYS * DAY))
+        return row["n"] if row else 0
+
+    def answer(self, team_id: str, request_id: str, user_id: str, choice: str) -> dict:
+        """Always allow (this request, and that teammate from now on), allow once (just what you saw), or deny."""
+        if choice not in dict(CHOICES):
+            raise AccountError("Answer with always, once or deny.")
+        row = self._one("SELECT * FROM requests WHERE id = ? AND team_id = ? AND owner_id = ?",
+                        (request_id, team_id, user_id))
+        if not row:
+            raise LookupError(request_id)
+        if row["status"] != "pending" or row["created"] < time.time() - REQUEST_DAYS * DAY:
+            raise AccountError("That request was already answered, or it's too old. They can ask again.")
+        status = "declined" if choice == "deny" else "allowed"
+        self._do("UPDATE requests SET status = ?, answered = ? WHERE id = ?", (status, time.time(), request_id))
+        if choice == "always":
+            self._rule(team_id, user_id, row["asker_id"], "share")
+        return {"id": request_id, "status": status, "sharing": self.sharing(team_id, user_id)}
