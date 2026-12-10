@@ -34,6 +34,8 @@ jobs:
         working-directory: web
         env:
           NEXT_PUBLIC_BASE_PATH: /WhoKnows/next
+          # The hosted API, from the repo's Actions variables. Empty leaves /app/ saying it isn't set up.
+          NEXT_PUBLIC_API_URL: ${{ vars.WHOKNOWS_API_URL }}
         run: |
           npm ci
           npm run build

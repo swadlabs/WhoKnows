@@ -1,0 +1,761 @@
+"use client";
+
+// The app: sign in, your teams, and one team's Ask, Requests, Team and Your sharing tabs.
+// Everything here is a client of the hosted API (lib/api.ts); nothing is kept on this site's side.
+import { useCallback, useEffect, useState } from "react";
+import { Bell } from "lucide-react";
+import { API } from "@/lib/links";
+import {
+  ApiError,
+  call,
+  finishSignIn,
+  signInUrl,
+  signOut,
+  token,
+  type Answer,
+  type Me,
+  type Requests,
+  type Sharing,
+  type TeamInfo,
+} from "@/lib/api";
+import s from "./App.module.css";
+
+const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+const JOIN_KEY = "wk-join";
+type Tab = "ask" | "requests" | "team" | "sharing";
+
+function message(e: unknown) {
+  return e instanceof Error ? e.message : "Something went wrong.";
+}
+
+// The team being looked at lives in the address (?team=t_...), so reload and the back button keep it.
+function teamInUrl(): string | null {
+  return new URLSearchParams(location.search).get("team");
+}
+
+function go(team: string | null) {
+  const url = new URL(location.href);
+  url.search = team ? `?team=${team}` : "";
+  history.pushState(null, "", url);
+}
+
+export default function App() {
+  const [me, setMe] = useState<Me | null>(null);
+  const [phase, setPhase] = useState<"loading" | "out" | "in">("loading");
+  const [team, setTeam] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>("ask");
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    try {
+      setMe(await call<Me>("GET", "/api/me"));
+      setPhase("in");
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setPhase("out");
+      else setError(message(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    const url = new URL(location.href);
+    const code = url.searchParams.get("wk_code");
+    const join = url.searchParams.get("join");
+    try {
+      if (join) sessionStorage.setItem(JOIN_KEY, join); // kept through the trip to the sign-in provider
+    } catch {}
+    url.searchParams.delete("wk_code");
+    url.searchParams.delete("join");
+    history.replaceState(null, "", url); // the one-time code shouldn't stay in the address or history
+    setTeam(teamInUrl());
+    const onBack = () => setTeam(teamInUrl());
+    window.addEventListener("popstate", onBack);
+
+    (async () => {
+      try {
+        if (code) await finishSignIn(code);
+      } catch (e) {
+        setError(message(e));
+      }
+      if (!token()) return setPhase("out");
+      let pending: string | null = null;
+      try {
+        pending = sessionStorage.getItem(JOIN_KEY);
+        sessionStorage.removeItem(JOIN_KEY);
+      } catch {}
+      if (pending) {
+        try {
+          const joined = await call<{ id: string }>("POST", "/api/join", { code: pending });
+          go(joined.id);
+          setTeam(joined.id);
+        } catch (e) {
+          setError(message(e));
+        }
+      }
+      await refresh();
+    })();
+    return () => window.removeEventListener("popstate", onBack);
+  }, [refresh]);
+
+  const open = (id: string | null, to: Tab = "ask") => {
+    go(id);
+    setTeam(id);
+    setTab(to);
+    setError("");
+  };
+
+  if (!API) {
+    return (
+      <Frame>
+        <h1 className={s.title}>Not set up</h1>
+        <p className={s.lede}>This build of the site doesn&apos;t know where the WhoKnows API is. Build it with NEXT_PUBLIC_API_URL set.</p>
+      </Frame>
+    );
+  }
+
+  const waiting = me?.waiting_on_you ?? 0;
+  const firstTeam = me?.teams[0]?.id ?? null;
+  const header = (
+    <header className={s.header}>
+      <button type="button" className={s.mark} onClick={() => open(null)}>
+        whoknows<span>.</span>
+      </button>
+      {phase === "in" && me && (
+        <div className={s.who}>
+          <button
+            type="button"
+            className={s.bell}
+            aria-label={waiting ? `${waiting} waiting on you` : "Requests"}
+            onClick={() => (team ?? firstTeam) && open(team ?? firstTeam, "requests")}
+          >
+            <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
+            {waiting > 0 && <span className={`${s.count} num`}>{waiting}</span>}
+          </button>
+          <span className={s.name}>{me.user.name}</span>
+          <button
+            type="button"
+            className="pill pill-ghost pill-small"
+            onClick={async () => {
+              await signOut();
+              setMe(null);
+              setPhase("out");
+              open(null);
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+    </header>
+  );
+
+  return (
+    <div className={s.app}>
+      {header}
+      <main className={s.main}>
+        {error && (
+          <p className={s.error} role="alert">
+            {error}
+          </p>
+        )}
+        {phase === "loading" && <p className={s.quiet}>Loading…</p>}
+        {phase === "out" && <SignIn />}
+        {phase === "in" && me && !team && <Teams me={me} onOpen={(id) => open(id)} onChange={refresh} />}
+        {phase === "in" && me && team && (
+          <Team key={team} id={team} me={me} tab={tab} onTab={setTab} onBack={() => open(null)} onChange={refresh} />
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Frame({ children }: { children: React.ReactNode }) {
+  return (
+    <div className={s.app}>
+      <main className={s.main}>{children}</main>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ sign in
+
+function SignIn() {
+  const [providers, setProviders] = useState<{ id: string; name: string }[] | null>(null);
+  useEffect(() => {
+    call<{ providers: { id: string; name: string }[] }>("GET", "/api/signin")
+      .then((r) => setProviders(r.providers))
+      .catch(() => setProviders([]));
+  }, []);
+  let back = `${location.origin}${location.pathname}`;
+  try {
+    const join = sessionStorage.getItem(JOIN_KEY);
+    if (join) back += `?join=${encodeURIComponent(join)}`;
+  } catch {}
+  return (
+    <div className={s.narrow}>
+      <h1 className={s.title}>Sign in</h1>
+      <p className={s.lede}>
+        Your agent asks your team&apos;s agents, so you don&apos;t have to. Sign in with the account you commit with, so your agent knows your
+        work.
+      </p>
+      <div className={s.stack}>
+        {providers?.map((p, i) => (
+          <a key={p.id} className={`pill ${i === 0 ? "pill-primary" : "pill-ghost"}`} href={signInUrl(p.id, back)}>
+            Continue with {p.name}
+          </a>
+        ))}
+        {providers?.length === 0 && <p className={s.quiet}>Signing in isn&apos;t available right now. Try again in a minute.</p>}
+      </div>
+      <p className={s.mono}>Got an invite link? Sign in first and you&apos;ll land on the team.</p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------- teams
+
+function Teams({ me, onOpen, onChange }: { me: Me; onOpen: (id: string) => void; onChange: () => Promise<void> }) {
+  const [name, setName] = useState("");
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const act = async (fn: () => Promise<{ id: string }>) => {
+    setBusy(true);
+    setError("");
+    try {
+      const team = await fn();
+      await onChange();
+      onOpen(team.id);
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={s.page}>
+      <h1 className={s.title}>Your teams</h1>
+      {me.teams.length === 0 && <p className={s.lede}>No teams yet. Make one, or join one with the code a teammate sent you.</p>}
+      <div className={s.stack}>
+        {me.teams.map((t) => (
+          <button key={t.id} type="button" className={s.teamCard} onClick={() => onOpen(t.id)}>
+            <span className={s.teamName}>{t.name}</span>
+            <span className={s.mono}>{t.role === "owner" ? "Owner" : "Member"}</span>
+            <span className={s.open}>Open →</span>
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={s.split}>
+        <form
+          className={s.ruled}
+          onSubmit={(e) => {
+            e.preventDefault();
+            act(() => call("POST", "/api/teams", { name }));
+          }}
+        >
+          <label htmlFor="new-team" className={s.label}>
+            Make a team
+          </label>
+          <div className={s.row}>
+            <input id="new-team" className={s.field} placeholder="Team name" value={name} onChange={(e) => setName(e.target.value)} />
+            <button type="submit" className="pill pill-primary" disabled={busy || !name.trim()}>
+              Make it
+            </button>
+          </div>
+        </form>
+        <form
+          className={s.ruled}
+          onSubmit={(e) => {
+            e.preventDefault();
+            act(() => call("POST", "/api/join", { code: code.trim() }));
+          }}
+        >
+          <label htmlFor="join-code" className={s.label}>
+            Join with an invite code
+          </label>
+          <div className={s.row}>
+            <input id="join-code" className={s.field} placeholder="Paste the code" value={code} onChange={(e) => setCode(e.target.value)} />
+            <button type="submit" className="pill pill-ghost" disabled={busy || !code.trim()}>
+              Join
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// -------------------------------------------------------------------- team
+
+function Team({
+  id,
+  me,
+  tab,
+  onTab,
+  onBack,
+  onChange,
+}: {
+  id: string;
+  me: Me;
+  tab: Tab;
+  onTab: (t: Tab) => void;
+  onBack: () => void;
+  onChange: () => Promise<void>;
+}) {
+  const [info, setInfo] = useState<TeamInfo | null>(null);
+  const [requests, setRequests] = useState<Requests | null>(null);
+  const [error, setError] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const [t, r] = await Promise.all([call<TeamInfo>("GET", `/api/teams/${id}`), call<Requests>("GET", `/api/teams/${id}/requests`)]);
+      setInfo(t);
+      setRequests(r);
+    } catch (e) {
+      setError(message(e));
+    }
+  }, [id]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (error && !info) {
+    return (
+      <div className={s.page}>
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+        <button type="button" className="pill pill-ghost" onClick={onBack}>
+          Back to your teams
+        </button>
+      </div>
+    );
+  }
+  if (!info || !requests) return <p className={s.quiet}>Loading…</p>;
+
+  const mine = requests.for_you.length;
+  const tabs: [Tab, string][] = [
+    ["ask", "Ask"],
+    ["requests", mine ? `Requests (${mine})` : "Requests"],
+    ["team", "Team"],
+    ["sharing", "Your sharing"],
+  ];
+  // Answering or asking changes what's waiting, here and on the bell.
+  const changed = async () => {
+    await Promise.all([load(), onChange()]);
+  };
+
+  return (
+    <div className={s.page}>
+      <div className={s.heading}>
+        <button type="button" className={s.back} onClick={onBack}>
+          ← Your teams
+        </button>
+        <h1 className={s.title}>{info.team.name}</h1>
+      </div>
+      <nav className={s.tabs} aria-label="Team">
+        {tabs.map(([key, label]) => (
+          <button key={key} type="button" className={s.tab} aria-current={tab === key ? "page" : undefined} onClick={() => onTab(key)}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {tab === "ask" && <Ask id={id} info={info} onAsked={changed} />}
+      {tab === "requests" && <RequestsTab id={id} requests={requests} onAnswered={changed} />}
+      {tab === "team" && (
+        <People
+          id={id}
+          info={info}
+          me={me}
+          onChange={load}
+          onLeft={async () => {
+            await onChange();
+            onBack();
+          }}
+        />
+      )}
+      {tab === "sharing" && <SharingTab id={id} />}
+    </div>
+  );
+}
+
+function Ask({ id, info, onAsked }: { id: string; info: TeamInfo; onAsked: () => Promise<void> }) {
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState<Answer | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  if (info.connections.length === 0) {
+    return <p className={s.lede}>Connect a repo under Team first, so the agents have something to know.</p>;
+  }
+
+  return (
+    <div className={s.stack}>
+      <form
+        className={s.stackTight}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            setAnswer(await call<Answer>("POST", `/api/teams/${id}/ask`, { question }));
+            await onAsked();
+          } catch (err) {
+            setError(message(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        <label htmlFor="question" className={s.label}>
+          Ask your team&apos;s agents
+        </label>
+        <div className={s.row}>
+          <input
+            id="question"
+            className={s.field}
+            placeholder="who knows the upload retry?"
+            maxLength={500}
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+          />
+          <button type="submit" className="pill pill-primary" disabled={busy || !question.trim()}>
+            {busy ? "Asking…" : "Ask"}
+          </button>
+        </div>
+      </form>
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+      {answer && <Result answer={answer} />}
+    </div>
+  );
+}
+
+function Result({ answer }: { answer: Answer }) {
+  const no = answer.asked - answer.know;
+  return (
+    <div className={s.stack} aria-live="polite">
+      <p className={s.mono}>
+        Asked {answer.asked} agent{answer.asked === 1 ? "" : "s"} at once. {answer.know} know{no ? `, ${no} said no` : ""}. People notified:{" "}
+        {answer.notified}.
+      </p>
+      {answer.who.length === 0 ? (
+        <p className={s.lede}>Nobody&apos;s agent knows of anyone working on that yet.</p>
+      ) : (
+        <div className={s.card}>
+          <span className={s.kick}>Who knows</span>
+          {answer.who.map((w, i) => (
+            <div key={w.person} className={s.person}>
+              <span className={s.personName}>
+                {i + 1}. {w.person}
+              </span>
+              <span className={s.dim}>{w.why}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {answer.quotes.map((q) => (
+        <div key={q.person + q.text} className={s.card}>
+          <span className={s.kick}>What {q.person} wrote</span>
+          <p className={s.quote}>&ldquo;{q.text}&rdquo;</p>
+        </div>
+      ))}
+      {answer.waiting.map((w) => (
+        <div key={w.request} className={s.waiting}>
+          <span className={s.kickPop}>Waiting on {w.person}</span>
+          <p>
+            {w.person}&apos;s agent asks them before quoting their commits. Their words show up under Requests when they say yes.
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function RequestsTab({ id, requests, onAnswered }: { id: string; requests: Requests; onAnswered: () => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [said, setSaid] = useState("");
+
+  const answer = async (rid: string, choice: string, who: string) => {
+    setBusy(rid);
+    setError("");
+    try {
+      await call("POST", `/api/teams/${id}/requests/${rid}`, { choice });
+      setSaid(
+        choice === "always"
+          ? `You always allow ${who} now. They see the quote, and their agent quotes your commits from now on.`
+          : choice === "once"
+            ? `You allowed it once. ${who} sees that one quote; next time their agent asks again.`
+            : `You said no. ${who} sees that you declined, and nothing was shared.`,
+      );
+      await onAnswered();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className={s.stackWide}>
+      <section className={s.stack}>
+        <h2 className={s.h2}>Waiting on you</h2>
+        {said && <p className={s.dim}>{said}</p>}
+        {error && (
+          <p className={s.error} role="alert">
+            {error}
+          </p>
+        )}
+        {requests.for_you.length === 0 && !said && <p className={s.dim}>Nothing right now.</p>}
+        {requests.for_you.map((r) => (
+          <div key={r.id} className={s.card}>
+            <p>
+              <strong>{r.from.name}</strong> asked &ldquo;{r.question}&rdquo; Their agent would like to share this from your{" "}
+              <span className={s.path}>{r.path}</span>:
+            </p>
+            <blockquote className={s.held}>&ldquo;{r.quote}&rdquo;</blockquote>
+            <div className={s.row}>
+              {r.choices.map((c, i) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  className={`pill ${i === 0 ? "pill-primary" : "pill-ghost"}`}
+                  disabled={busy === r.id}
+                  onClick={() => answer(r.id, c.id, r.from.name)}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <p className={s.mono}>Always allow lets {r.from.name}&apos;s agent quote your commits from now on. You can take it back under Your sharing.</p>
+          </div>
+        ))}
+      </section>
+      <section className={s.stack}>
+        <h2 className={s.h2}>What you asked for</h2>
+        {requests.yours.length === 0 && <p className={s.dim}>Nothing yet. When a teammate asks first, what you asked shows up here.</p>}
+        <ul className={s.list}>
+          {requests.yours.map((r) => (
+            <li key={r.id} className={s.line}>
+              <span className={s.lineMain}>
+                <span className={s.strong}>&ldquo;{r.question}&rdquo;</span>
+                <span className={s.dim}>to {r.to.name}</span>
+                {r.quote && <span className={s.quoteSmall}>&ldquo;{r.quote}&rdquo;</span>}
+              </span>
+              <span className={s.badge} data-status={r.status}>
+                {r.status === "pending" ? "Waiting" : r.status === "allowed" ? "Allowed" : "Declined"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+function People({
+  id,
+  info,
+  me,
+  onChange,
+  onLeft,
+}: {
+  id: string;
+  info: TeamInfo;
+  me: Me;
+  onChange: () => Promise<void>;
+  onLeft: () => Promise<void>;
+}) {
+  const [repo, setRepo] = useState("");
+  const [invite, setInvite] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const owner = info.you === "owner";
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      await onChange();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={s.stack}>
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={s.split}>
+        <section className={s.stackTight}>
+          <h2 className={s.h2}>People</h2>
+          <ul className={s.list}>
+            {info.members.map((m) => (
+              <li key={m.id} className={s.line}>
+                <span>
+                  {m.name}
+                  {m.id === me.user.id ? " (you)" : ""}
+                </span>
+                <span className={s.mono}>{m.role}</span>
+              </li>
+            ))}
+          </ul>
+          {owner && (
+            <button
+              type="button"
+              className="pill pill-ghost"
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  const r = await call<{ code: string }>("POST", `/api/teams/${id}/invites`);
+                  setInvite(`${location.origin}${BASE}/app/?join=${encodeURIComponent(r.code)}`);
+                })
+              }
+            >
+              Make an invite link
+            </button>
+          )}
+          {invite && <p className={`${s.mono} ${s.wrap}`}>{invite} · works for 7 days</p>}
+        </section>
+        <section className={s.stackTight}>
+          <h2 className={s.h2}>Connected repos</h2>
+          <ul className={s.list}>
+            {info.connections.map((c) => (
+              <li key={c.id} className={s.line}>
+                <span className={s.path}>{c.ref}</span>
+                {(owner || c.added_by === me.user.id) && (
+                  <button type="button" className={s.textButton} disabled={busy} onClick={() => act(() => call("DELETE", `/api/teams/${id}/connections/${c.id}`))}>
+                    Disconnect
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <form
+            className={s.stackTight}
+            onSubmit={(e) => {
+              e.preventDefault();
+              act(async () => {
+                await call("POST", `/api/teams/${id}/connections`, { repo });
+                setRepo("");
+              });
+            }}
+          >
+            <label htmlFor="repo" className={s.label}>
+              Connect a public GitHub repo
+            </label>
+            <div className={s.row}>
+              <input id="repo" className={s.field} placeholder="owner/name" value={repo} onChange={(e) => setRepo(e.target.value)} />
+              <button type="submit" className="pill pill-primary" disabled={busy || !repo.trim()}>
+                Connect
+              </button>
+            </div>
+          </form>
+        </section>
+      </div>
+      <button
+        type="button"
+        className={s.textButton}
+        disabled={busy}
+        onClick={async () => {
+          if (!confirm(`Leave ${info.team.name}?`)) return;
+          try {
+            await call("POST", `/api/teams/${id}/leave`);
+            await onLeft();
+          } catch (e) {
+            setError(message(e));
+          }
+        }}
+      >
+        Leave this team
+      </button>
+    </div>
+  );
+}
+
+function SharingTab({ id }: { id: string }) {
+  const [sharing, setSharing] = useState<Sharing | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    call<Sharing>("GET", `/api/teams/${id}/sharing`)
+      .then(setSharing)
+      .catch((e) => setError(message(e)));
+  }, [id]);
+
+  const save = async (fn: () => Promise<Sharing>) => {
+    setError("");
+    try {
+      setSharing(await fn());
+    } catch (e) {
+      setError(message(e));
+    }
+  };
+
+  if (!sharing) return error ? <p className={s.error}>{error}</p> : <p className={s.quiet}>Loading…</p>;
+
+  const modes: ["share" | "ask", string, string][] = [
+    ["share", "Share on its own", "Your agent quotes your commit messages to teammates without asking. Nobody pings you."],
+    ["ask", "Ask me first", "Teammates still see that you know, but your words wait for your yes. You get a request with Always allow, Allow once and Deny."],
+  ];
+
+  return (
+    <div className={`${s.stackWide} ${s.narrowLeft}`}>
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+      <fieldset className={s.fieldset}>
+        <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits</legend>
+        {modes.map(([key, title, text]) => (
+          <label key={key} className={s.mode} data-on={sharing.default === key || undefined}>
+            <input
+              type="radio"
+              name="mode"
+              checked={sharing.default === key}
+              onChange={() => save(() => call<Sharing>("POST", `/api/teams/${id}/sharing`, { default: key }))}
+            />
+            <span className={s.stackTight}>
+              <span className={s.strong}>{title}</span>
+              <span className={s.dim}>{text}</span>
+            </span>
+          </label>
+        ))}
+      </fieldset>
+      <section className={s.stackTight}>
+        <h2 className={s.h2}>Always allowed</h2>
+        {sharing.always.length === 0 ? (
+          <p className={s.dim}>Nobody yet. Pick Always allow on a request and they show up here.</p>
+        ) : (
+          <ul className={s.list}>
+            {sharing.always.map((a) => (
+              <li key={a.id} className={s.line}>
+                <span>{a.name}</span>
+                <button type="button" className={s.textButton} onClick={() => save(() => call<Sharing>("DELETE", `/api/teams/${id}/sharing/${a.id}`))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
