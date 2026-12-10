@@ -20,6 +20,11 @@ own agent (members.py).
     DELETE /api/teams/<id>/connections/<cid>
     POST   /api/teams/<id>/leave
     POST   /api/teams/<id>/ask                 {"question"}: your agent asks everyone else's
+    GET    /api/teams/<id>/sharing             whether your agent shares or asks you first, and who you always allow
+    POST   /api/teams/<id>/sharing             {"default": "share" | "ask"}
+    DELETE /api/teams/<id>/sharing/<user>      stop always allowing that teammate
+    GET    /api/teams/<id>/requests            what's waiting on your yes, and what you're waiting on
+    POST   /api/teams/<id>/requests/<rid>      {"choice": "always" | "once" | "deny"}
 
 Signed in is a session cookie (HttpOnly, SameSite=Lax, Secure on https), or
 the same token as "Authorization: Bearer" for clients that aren't browsers.
@@ -34,6 +39,12 @@ a Bearer token (never with cookies, so the rule above still holds). It gets
 the token by sending people to /auth/github/start?next=<a page of the web
 app>; they come back to that page with ?wk_code=..., a one-time code that's
 good for a minute, which the page trades at POST /api/session.
+
+Each person picks whether their agent quotes their commit messages on its own
+or asks them first. When it asks, the asker gets "waiting" with the teammate's
+name and never the words; the teammate sees exactly what would be shared, with
+three choices in this order: Always allow (this teammate, from now on), Allow
+once (just what they saw), Deny. Only after a yes does the asker see the quote.
 
 Each person can only do so much in a while (LIMITS), so one account can't use
 up the server's GitHub allowance or its hosting budget. WHOKNOWS_ALLOW, when
@@ -83,6 +94,7 @@ LIMITS = {
     "invite": (20, 60 * 60),       # invite links
     "connect": (20, 60 * 60),      # connecting or disconnecting repos (each one rebuilds the agents)
     "join": (10, 10 * 60),         # tries at an invite code
+    "share": (60, 60 * 60),        # sharing changes and answers to requests
 }
 
 
@@ -246,7 +258,8 @@ class App:
             return _error(401, "Sign in first.")
 
         if path == "/api/me" and method == "GET":
-            return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"])})
+            return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
+                               "waiting_on_you": self.accounts.waiting_on(me["id"])})
         if path == "/api/teams" and method == "POST":
             if wait := self.limits.wait("team", me["id"]):
                 return _slow_down(wait)
@@ -256,10 +269,12 @@ class App:
                 return _slow_down(wait)
             return _json(200, self.accounts.join(str(data.get("code", "")), me["id"]))
 
-        m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})(/[a-z]+)?(?:/(c_[0-9a-f]{16}))?", path)
+        m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})(/[a-z]+)?(?:/([cru]_[0-9a-f]{16}))?", path)
         if not m:
             return _error(404, "Nothing here.")
         team_id, rest, cid = m.group(1), m.group(2) or "", m.group(3)
+        if cid and cid[0] != {"/connections": "c", "/requests": "r", "/sharing": "u"}.get(rest):
+            return _error(404, "Nothing here.")
         role = self.accounts.role(team_id, me["id"])
         if role is None:
             return _error(404, "Nothing here.")  # not on the team: it might as well not exist
@@ -267,7 +282,8 @@ class App:
             return _json(200, {"team": self.accounts.team(team_id), "you": role,
                                "members": self.accounts.members(team_id),
                                "connections": self.accounts.connections(team_id)})
-        action = {"/invites": "invite", "/connections": "connect", "/ask": "ask"}.get(rest)
+        action = {"/invites": "invite", "/connections": "connect", "/ask": "ask",
+                  "/sharing": "share", "/requests": "share"}.get(rest)
         if action and method in ("POST", "DELETE"):
             if wait := self.limits.wait(action, me["id"]):
                 return _slow_down(wait)
@@ -284,6 +300,19 @@ class App:
             return _json(200, {"ok": True})
         if rest == "/ask" and method == "POST" and not cid:
             return self._ask(team_id, me, data)
+        if rest == "/sharing" and method == "GET" and not cid:
+            return _json(200, self.accounts.sharing(team_id, me["id"]))
+        if rest == "/sharing" and method == "POST" and not cid:
+            return _json(200, self.accounts.set_sharing(team_id, me["id"], str(data.get("default", ""))))
+        if rest == "/sharing" and method == "DELETE" and cid:
+            return _json(200, self.accounts.forget_always(team_id, me["id"], cid))
+        if rest == "/requests" and method == "GET" and not cid:
+            return _json(200, self.accounts.requests(team_id, me["id"]))
+        if rest == "/requests" and method == "POST" and cid:
+            try:
+                return _json(200, self.accounts.answer(team_id, cid, me["id"], str(data.get("choice", ""))))
+            except LookupError:
+                return _error(404, "Nothing here.")  # not yours to answer, or no such request
         return _error(404, "Nothing here.")
 
     # ------------------------------------------------------------ sign-in
@@ -346,7 +375,15 @@ class App:
         if not self.accounts.connections(team_id):
             return _error(409, "Connect a repo first, so the agents have something to know.")
         team = self.team_agents(team_id)
-        return _json(200, team.ask(me["id"], question))
+        result = team.ask(me["id"], question, rules=self.accounts.rules(team_id))
+        # What an ask-first teammate's agent wanted to share waits for their yes. The asker only learns who.
+        waiting = []
+        for held in result.pop("held"):
+            rid, new = self.accounts.hold(team_id, held["owner"], me["id"], question, held["path"], held["text"])
+            waiting.append({"person": held["person"], "request": rid})
+            result["notified"] += new
+        result["waiting"] = waiting
+        return _json(200, result)
 
     def team_agents(self, team_id: str) -> MemberTeam:
         """The team's agents, built once and rebuilt when someone joins, leaves or connects something."""
