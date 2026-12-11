@@ -42,8 +42,12 @@ person's agent finds their commits by the email on their Slack profile.
    server has the signing secret.
 5. Open `https://<the API's address>/slack/install` and add it to your
    test workspace. Try `/whoknows connect owner/repo`, then a question.
-6. For other workspaces to add it: **Manage Distribution** → **Activate
-   Public Distribution**. Then, in the GitHub repo's **Settings → Secrets and
+6. For other workspaces to add it: fill in `web/lib/legal.ts` (the privacy
+   page and terms say "Draft" until you do), then in **Basic Information**
+   add the privacy policy and terms links
+   (`https://swadlabs.github.io/WhoKnows/next/privacy/` and `/terms/`), which
+   Slack requires once other workspaces use the app. Then **Manage
+   Distribution** → **Activate Public Distribution**. Then, in the GitHub repo's **Settings → Secrets and
    variables → Actions → Variables**, add `WHOKNOWS_SLACK_LIVE` = `1`, so the
    website shows **Add to Slack**.
 

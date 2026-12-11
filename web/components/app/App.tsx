@@ -4,7 +4,7 @@
 // Everything here is a client of the hosted API (lib/api.ts); nothing is kept on this site's side.
 import { useCallback, useEffect, useState } from "react";
 import { Bell } from "lucide-react";
-import { API } from "@/lib/links";
+import { API, PRIVACY, TERMS } from "@/lib/links";
 import {
   ApiError,
   call,
@@ -261,6 +261,17 @@ function SignIn() {
         {providers?.length === 0 && <p className={s.quiet}>Signing in isn&apos;t available right now. Try again in a minute.</p>}
       </div>
       <p className={s.mono}>Got an invite link? Sign in first and you&apos;ll land on the team.</p>
+      <p className={s.mono}>
+        By signing in you agree to the{" "}
+        <a className="link" href={TERMS}>
+          terms
+        </a>
+        , and the{" "}
+        <a className="link" href={PRIVACY}>
+          privacy page
+        </a>{" "}
+        says what WhoKnows keeps.
+      </p>
     </div>
   );
 }
