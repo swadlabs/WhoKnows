@@ -166,6 +166,24 @@
     padding: 0 12px;
   }
 }
+.signIn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+.signIn[hidden] {
+  display: none;
+}
+@media (max-width: 400px) {
+  .signIn {
+    display: none; /* the menu has it, and the pill and Menu need the room */
+  }
+}
 .get[hidden] {
   display: none;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { API, DOCS, PRIVACY, RELEASED, RELEASES, REPO, SELF_HOST, SLACK_INSTALL, SLACK_LIVE, VIDEO } from "@/lib/links";
+import { API, APP, APP_LIVE, DOCS, PRIVACY, RELEASED, RELEASES, REPO, SELF_HOST, SLACK_INSTALL, SLACK_LIVE, VIDEO } from "@/lib/links";
 import s from "./Sections.module.css";
 
 /** A command with a Copy button. The text stays selectable for anyone who would rather select it. */
@@ -67,7 +67,16 @@ export default function GetIt() {
           </h2>
         </div>
 
-        <div className={s.ways}>
+        <div className={s.ways} data-four={APP_LIVE || undefined}>
+          {APP_LIVE && (
+            <div className={s.way}>
+              <p className={s.kick}>On the web</p>
+              <p className={s.wayLine}>Sign in, make a team, and connect your public repos.</p>
+              <a className="pill pill-primary" href={APP}>
+                Sign in
+              </a>
+            </div>
+          )}
           <div className={s.way}>
             <p className={s.kick}>In Slack</p>
             {SLACK_LIVE ? (
