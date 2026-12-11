@@ -5,7 +5,7 @@ import { gsap, reduced, scrollToEl } from "@/lib/motion";
 import { exit, move, reveal, T } from "@/lib/ease";
 import s from "./Header.module.css";
 
-import { ANCHOR_ALIASES, DOCS, PRIVACY, REPO, SLACK_INSTALL, SLACK_LIVE, VIDEO } from "@/lib/links";
+import { ANCHOR_ALIASES, APP, APP_LIVE, DOCS, PRIVACY, REPO, SLACK_INSTALL, SLACK_LIVE, VIDEO } from "@/lib/links";
 
 const LINKS = [
   { href: "#mission", label: "Play the demo" },
@@ -17,6 +17,7 @@ const LINKS = [
   { href: "#faq", label: "Questions" },
 ];
 const OUT = [
+  ...(APP_LIVE ? [{ href: APP, label: "Sign in", out: false }] : []),
   ...(SLACK_LIVE ? [{ href: SLACK_INSTALL, label: "Add to Slack", out: true }] : []),
   { href: REPO, label: "GitHub", out: true },
   { href: DOCS, label: "Docs", out: true },
@@ -134,6 +135,11 @@ export default function Header() {
           whoknows<span>.</span>
         </a>
         <span className={s.right}>
+          {APP_LIVE && (
+            <a href={APP} className={s.signIn} hidden={open}>
+              Sign in
+            </a>
+          )}
           <a href="#get" className={s.get} onClick={(e) => go(e, "#get")} hidden={open}>
             Get WhoKnows
           </a>

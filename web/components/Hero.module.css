@@ -187,6 +187,12 @@
     transform: translate(6px, -6px);
   }
 }
+.app {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  text-underline-offset: 4px;
+}
+
 .fact {
   font-family: var(--font-mono);
   font-size: 0.75rem;
