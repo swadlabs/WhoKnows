@@ -4,7 +4,8 @@ Everything a hosted WhoKnows has to remember about who's who lives here, in
 SQLite: the people who signed up and the accounts they signed in with
 (GitHub, Google, Microsoft), the teams they made, who's on each one, invite
 codes, sign-in sessions, the repos a team connected, each person's notes for
-their own agent, their sharing rules, and the requests waiting on their yes.
+their own agent, their sharing rules, the requests waiting on their yes, and
+the Slack workspaces WhoKnows is installed in.
 
 Nothing in it is shared between teams. Session tokens are stored only as a
 hash, so a copy of the database can't be used to sign in as anyone, and invite
@@ -77,6 +78,9 @@ CREATE TABLE IF NOT EXISTS notes (
     updated REAL NOT NULL, PRIMARY KEY (team_id, user_id));
 CREATE TABLE IF NOT EXISTS prefs (
     user_id TEXT PRIMARY KEY REFERENCES users(id), email_requests INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS slack_workspaces (
+    slack_team TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
+    bot_token TEXT, installed_by TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
@@ -141,6 +145,10 @@ class Accounts:
         if user:
             user["identities"] = self._all("SELECT provider, login, email FROM identities WHERE user_id = ?", (user_id,))
         return user
+
+    def user_by_identity(self, provider: str, subject: str) -> dict | None:
+        row = self._one("SELECT user_id FROM identities WHERE provider = ? AND subject = ?", (provider, str(subject)))
+        return self.user(row["user_id"]) if row else None
 
     def handles(self, user_id: str) -> tuple[set[str], set[str]]:
         """A person's GitHub logins and email addresses, to find their commits by."""
@@ -409,3 +417,52 @@ class Accounts:
         if choice == "always":
             self._rule(team_id, user_id, row["asker_id"], "share")
         return {"id": request_id, "status": status, "sharing": self.sharing(team_id, user_id)}
+
+    # --------------------------------------------------------------- Slack
+
+    def slack_workspace(self, slack_team: str) -> dict | None:
+        return self._one("SELECT * FROM slack_workspaces WHERE slack_team = ?", (slack_team,))
+
+    def slack_workspace_of(self, team_id: str) -> dict | None:
+        return self._one("SELECT * FROM slack_workspaces WHERE team_id = ?", (team_id,))
+
+    def save_slack_workspace(self, slack_team: str, name: str, bot_token: str, installer_id: str) -> dict:
+        """Installing in a workspace gives it a WhoKnows team, owned by whoever installed it.
+        Installing again (a new token) keeps the same team."""
+        known = self.slack_workspace(slack_team)
+        if known and self.team(known["team_id"]):
+            self._do("UPDATE slack_workspaces SET bot_token = ?, name = ? WHERE slack_team = ?",
+                     (bot_token, name, slack_team))
+            self.add_member(known["team_id"], installer_id)
+        else:
+            team = self.create_team(installer_id, name or "Slack")
+            self._do("INSERT OR REPLACE INTO slack_workspaces (slack_team, team_id, name, bot_token, installed_by, created) "
+                     "VALUES (?, ?, ?, ?, ?, ?)", (slack_team, team["id"], name, bot_token, installer_id, time.time()))
+        return self.slack_workspace(slack_team)
+
+    def forget_slack_token(self, slack_team: str) -> None:
+        """Uninstalled: the token is no good anymore. The team stays until its owner deletes it."""
+        self._do("UPDATE slack_workspaces SET bot_token = NULL WHERE slack_team = ?", (slack_team,))
+
+    def add_member(self, team_id: str, user_id: str) -> None:
+        """Someone from the team's Slack workspace: being in the workspace is their invite."""
+        if self.role(team_id, user_id) is None:
+            self._do("INSERT INTO members (team_id, user_id, role, joined) VALUES (?, ?, 'member', ?)",
+                     (team_id, user_id, time.time()))
+            self._touch(team_id)
+
+    def slack_user_of(self, user_id: str) -> tuple[str, str] | None:
+        """(workspace, Slack user) for someone who uses WhoKnows from Slack."""
+        row = self._one("SELECT subject FROM identities WHERE user_id = ? AND provider = 'slack'", (user_id,))
+        if not row or ":" not in row["subject"]:
+            return None
+        team, _, user = row["subject"].partition(":")
+        return team, user
+
+    def delete_team(self, team_id: str, user_id: str) -> None:
+        """Everything a team has here: members, repos, invites, notes, rules, requests, its Slack link. Owners only."""
+        if self.role(team_id, user_id) != "owner":
+            raise AccountError("Only the team's owners can delete its data.")
+        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces"):
+            self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
+        self._do("DELETE FROM teams WHERE id = ?", (team_id,))

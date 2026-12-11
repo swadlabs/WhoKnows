@@ -36,6 +36,8 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /WhoKnows/next
           # The hosted API, from the repo's Actions variables. Empty leaves /app/ saying it isn't set up.
           NEXT_PUBLIC_API_URL: ${{ vars.WHOKNOWS_API_URL }}
+          # "1" once the Slack app is open to other workspaces (docs/slack.md): the site shows Add to Slack.
+          NEXT_PUBLIC_SLACK_LIVE: ${{ vars.WHOKNOWS_SLACK_LIVE }}
         run: |
           npm ci
           npm run build
