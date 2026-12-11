@@ -27,6 +27,7 @@ from pathlib import Path
 SESSION_DAYS = 30
 INVITE_DAYS = 7
 REQUEST_DAYS = 7
+KEEP_REQUESTS_DAYS = 30  # then a request, answered or not, is deleted (the privacy page says so)
 MAX_NOTES = 4000  # characters a person's notes for their agent may run to
 DAY = 86400
 
@@ -481,6 +482,19 @@ class Accounts:
         for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
+
+    # --------------------------------------------------------------- tidying
+
+    def tidy(self, now: float | None = None) -> dict:
+        """Delete what has run out: sign-ins and invites past their date, and requests older than
+        KEEP_REQUESTS_DAYS. The privacy page promises each of these."""
+        now = now or time.time()
+        counts = {}
+        for name, sql, args in (("sessions", "DELETE FROM sessions WHERE expires < ?", (now,)),
+                                ("invites", "DELETE FROM invites WHERE expires < ? OR uses_left < 1", (now,)),
+                                ("requests", "DELETE FROM requests WHERE created < ?", (now - KEEP_REQUESTS_DAYS * DAY,))):
+            counts[name] = self._do(sql, args).rowcount
+        return counts
 
     # ------------------------------------------------------ your own account
 

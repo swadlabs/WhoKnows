@@ -8,6 +8,7 @@ export const SELF_HOST = `${REPO}/blob/main/docs/hosting.md`;
 export const RELEASES = `${REPO}/releases`;
 export const VIDEO = "https://youtu.be/fG9bHwREPaI";
 export const PRIVACY = `${BASE}/privacy/`;
+export const TERMS = `${BASE}/terms/`;
 /** The app: sign in, teams, ask. */
 export const APP = `${BASE}/app/`;
 
