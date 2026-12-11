@@ -6,7 +6,7 @@ import { gsap, ScrollTrigger, scrollToEl } from "@/lib/motion";
 import { move, reveal, T } from "@/lib/ease";
 import FieldWindow from "./FieldWindow";
 import Wordmark, { type WordmarkHandle } from "./Wordmark";
-import { HEADLINE, REPO } from "@/lib/links";
+import { APP, APP_LIVE, HEADLINE, REPO } from "@/lib/links";
 import s from "./Hero.module.css";
 
 // Each one is something the engine really does (plan 9.3).
@@ -222,6 +222,11 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
           </svg>
           <span>Play the demo</span>
         </a>
+        {APP_LIVE && (
+          <a href={APP} className={s.app} data-hero-sub="">
+            or sign in and use it with your team
+          </a>
+        )}
         <p className={s.fact} data-hero-sub="">
           Post in #eng-help: <span className="num">{fact.channel}</span> people notified. Ask WhoKnows: <span className="num">{fact.whoknows}</span>.
         </p>

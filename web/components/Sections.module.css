@@ -49,6 +49,9 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   border-top: 1px solid var(--line-strong);
 }
+.ways[data-four] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
 .way {
   display: flex;
   flex-direction: column;
@@ -183,7 +186,8 @@
   .items {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .ways {
+  .ways,
+  .ways[data-four] {
     grid-template-columns: 1fr;
   }
   .way,
