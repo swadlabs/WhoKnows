@@ -1,4 +1,4 @@
-<a href="https://swadlabs.github.io/WhoKnows/next/"><img src="docs/readme/hero.jpg" alt="The WhoKnows website: WHO WROTE THIS? / WHOKNOWS. on a grainy rainbow field. Every engineer gets an agent. It answers from what they've already written, and waits when they're busy." width="100%"></a>
+<a href="https://swadlabs.github.io/WhoKnows/next/"><img src="docs/readme/hero.jpg" alt="The WhoKnows website: WHO WROTE THIS? / WHOKNOWS. on a grainy rainbow field. Your agent asks your team's agents, so you don't have to. People only get pinged when their own rules say so." width="100%"></a>
 
 Everyone on the team gets their own AI agent. **Your agent asks your team's agents, so you don't have to.** It finds whoever knows about something, answers with the exact source, and gets only what **that person's rules** allow. People only get pinged when their own rules say so, whether they're away, heads-down, or asleep.
 
