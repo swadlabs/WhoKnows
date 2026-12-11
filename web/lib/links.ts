@@ -8,9 +8,13 @@ export const SELF_HOST = `${REPO}/blob/main/docs/hosting.md`;
 export const RELEASES = `${REPO}/releases`;
 export const VIDEO = "https://youtu.be/fG9bHwREPaI";
 export const PRIVACY = `${BASE}/privacy/`;
+/** The app: sign in, teams, ask. */
+export const APP = `${BASE}/app/`;
 
 /** The hosted API on Railway. Empty until it is set at build time; nothing on the page calls it without it. */
 export const API = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
+/** The app can reach the API: show the Sign in links. Without the API, /app/ only says it isn't set up. */
+export const APP_LIVE = API !== "";
 /** The Slack beta is open: show "Add to Slack" and the Slack answers in the questions. */
 export const SLACK_LIVE = process.env.NEXT_PUBLIC_SLACK_LIVE === "1" && API !== "";
 export const SLACK_INSTALL = `${API}/slack/install`;
