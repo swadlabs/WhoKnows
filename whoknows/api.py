@@ -27,6 +27,10 @@ own agent (members.py).
     DELETE /api/teams/<id>/sharing/<user>      stop always allowing that teammate
     GET    /api/teams/<id>/requests            what's waiting on your yes, and what you're waiting on
     POST   /api/teams/<id>/requests/<rid>      {"choice": "always" | "once" | "deny"}
+    DELETE /api/me                             {"confirm": "delete my account"}: you and everything about you
+    GET    /api/me/link?token=...              whose Slack account a link is for, to show before linking it
+    POST   /api/me/link                        {"token"}: join your Slack account to this one (from /whoknows link)
+    DELETE /api/me/identities/<provider>       unlink a sign-in (slack, github, google, microsoft)
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
     GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
@@ -66,6 +70,7 @@ set, is who may sign in at all: GitHub logins, email addresses, and @domains.
     WHOKNOWS_BASE_URL=https://whoknows.example.com
     WHOKNOWS_GITHUB_CLIENT_ID=... WHOKNOWS_GITHUB_CLIENT_SECRET=...   (and/or Google, Microsoft)
     WHOKNOWS_WEB_ORIGIN=https://app.example.com    optional: the web app, if it's on another site
+    WHOKNOWS_APP_URL=https://app.example.com/app/  optional: the web app's page, for /whoknows link
     WHOKNOWS_ALLOW=maya,sam@example.com,@example.com   optional: only these people may sign in
     GITHUB_TOKEN=...            optional: a higher GitHub rate limit (keep it to public repos)
     RESEND_API_KEY=... WHOKNOWS_MAIL_FROM="WhoKnows <whoknows@example.com>"   optional: email requests
@@ -93,6 +98,7 @@ from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
 from .members import MemberTeam
 from .notify import CHOICES, Links, LogMailer, mailer_from_env, page, request_email
+from .seal import Seal, SealError
 from .slack import Slack
 from .sources import GitHub, SourceError
 
@@ -181,7 +187,8 @@ class App:
 
     def __init__(self, accounts: Accounts, signin: SignIn, base_url: str, source_for=None, now=time.time,
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
-                 mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None):
+                 mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
+                 app_url: str | None = None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -194,6 +201,7 @@ class App:
         self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
+        self.app_url = app_url or None  # the web app's page, for links sent from Slack
         self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
@@ -295,6 +303,26 @@ class App:
         if path == "/api/me" and method == "GET":
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
                                "waiting_on_you": self.accounts.waiting_on(me["id"])})
+        if path == "/api/me" and method == "DELETE":
+            if str(data.get("confirm", "")).strip().lower() != "delete my account":
+                return _error(400, 'Type "delete my account" to confirm.')
+            gone = self.accounts.delete_user(me["id"])
+            return Reply(200, {"deleted": True, **gone}, [self._cookie(SESSION_COOKIE, "", 0)])
+        if path == "/api/me/link":
+            # Someone else's link would join *their* Slack account to yours, so the app shows whose it is first.
+            link = self.links.read(str(query.get("token") if method == "GET" else data.get("token", "")))
+            slack_user = self.accounts.user(link["u"]) if link and link["r"] == "slack-link" else None
+            where = self.accounts.slack_user_of(slack_user["id"]) if slack_user else None
+            if not where:
+                return _error(400, "That link ran out. Type /whoknows link in Slack for a new one.")
+            if method == "GET":
+                ws = self.accounts.slack_workspace(where[0])
+                return _json(200, {"name": slack_user["name"], "workspace": ws["name"] if ws else "Slack"})
+            if method == "POST":
+                return _json(200, {"user": self.accounts.link_slack(slack_user["id"], me["id"])})
+        m = re.fullmatch(r"/api/me/identities/(slack|github|google|microsoft)", path)
+        if m and method == "DELETE":
+            return _json(200, {"user": self.accounts.unlink(me["id"], m.group(1))})
         if path == "/api/me/email" and method == "GET":
             return _json(200, {"requests": self.accounts.wants_email(me["id"]), "address": self.accounts.email_of(me["id"])})
         if path == "/api/me/email" and method == "POST":
@@ -582,7 +610,12 @@ def main() -> int:
         print("Set WHOKNOWS_SECRET to at least 32 random characters first.", file=sys.stderr)
         return 1
     base = os.environ.get("WHOKNOWS_BASE_URL", "http://localhost:8400")
-    accounts = Accounts(os.environ.get("WHOKNOWS_ACCOUNTS_DB", "data/accounts.db"))
+    try:
+        seal = Seal(secret.encode())
+    except SealError as e:
+        print(e, file=sys.stderr)
+        return 1
+    accounts = Accounts(os.environ.get("WHOKNOWS_ACCOUNTS_DB", "data/accounts.db"), seal=seal)
     signin = SignIn(base, secret.encode())
     if not signin.available():
         print("No way to sign in is set up: set WHOKNOWS_GITHUB_CLIENT_ID and _SECRET (or Google, Microsoft).",
@@ -599,7 +632,8 @@ def main() -> int:
         return 1
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
     mailer = mailer_from_env()
-    app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ))
+    app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
+              app_url=os.environ.get("WHOKNOWS_APP_URL"))
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
