@@ -273,6 +273,28 @@ class SharingTests(unittest.TestCase):
         self.assertEqual(self.maya.go("GET", "/api/me").body["waiting_on_you"], 0)
 
 
+class NotesTests(unittest.TestCase):
+    """Sam writes notes for his agent; Maya's questions find them."""
+
+    QUESTION = {"question": "who knows the refunds webhooks?"}
+    setUp, tearDown = SharingTests.setUp, SharingTests.tearDown  # the same team, without its tests
+
+    def test_notes_are_kept_per_person_and_found_by_teammates(self):
+        self.assertEqual(self.sam.go("GET", f"{self.team}/notes").body["text"], "")
+        saved = self.sam.go("POST", f"{self.team}/notes", {"text": "  I own refunds and the Stripe webhooks.  "}).body
+        self.assertEqual(saved["text"], "I own refunds and the Stripe webhooks.")
+        self.assertEqual(self.maya.go("GET", f"{self.team}/notes").body["text"], "")  # each person's own
+        answer = self.maya.go("POST", f"{self.team}/ask", self.QUESTION).body
+        self.assertEqual([w["person"] for w in answer["who"]], ["Sam Ortiz"])
+        self.assertTrue(any("Stripe" in q["text"] for q in answer["quotes"]))
+
+    def test_notes_have_a_limit_and_can_be_cleared(self):
+        self.assertEqual(self.sam.go("POST", f"{self.team}/notes", {"text": "x" * 4001}).status, 400)
+        self.sam.go("POST", f"{self.team}/notes", {"text": "I own refunds."})
+        self.assertEqual(self.sam.go("POST", f"{self.team}/notes", {"text": ""}).body["text"], "")
+        self.assertEqual(self.maya.go("POST", f"{self.team}/ask", self.QUESTION).body["who"], [])
+
+
 class Clock:
     def __init__(self):
         self.t = 1_000_000.0

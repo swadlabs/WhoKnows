@@ -3,8 +3,8 @@
 Everything a hosted WhoKnows has to remember about who's who lives here, in
 SQLite: the people who signed up and the accounts they signed in with
 (GitHub, Google, Microsoft), the teams they made, who's on each one, invite
-codes, sign-in sessions, the repos a team connected, each person's sharing
-rules, and the requests waiting on their yes.
+codes, sign-in sessions, the repos a team connected, each person's notes for
+their own agent, their sharing rules, and the requests waiting on their yes.
 
 Nothing in it is shared between teams. Session tokens are stored only as a
 hash, so a copy of the database can't be used to sign in as anyone, and invite
@@ -26,6 +26,7 @@ from pathlib import Path
 SESSION_DAYS = 30
 INVITE_DAYS = 7
 REQUEST_DAYS = 7
+MAX_NOTES = 4000  # characters a person's notes for their agent may run to
 DAY = 86400
 
 # How a person answers a request, in the order they're shown.
@@ -71,6 +72,9 @@ CREATE TABLE IF NOT EXISTS requests (
     id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), owner_id TEXT NOT NULL,
     asker_id TEXT NOT NULL, question TEXT NOT NULL, path TEXT NOT NULL, quote TEXT NOT NULL,
     status TEXT NOT NULL, created REAL NOT NULL, answered REAL);
+CREATE TABLE IF NOT EXISTS notes (
+    team_id TEXT NOT NULL REFERENCES teams(id), user_id TEXT NOT NULL, text TEXT NOT NULL,
+    updated REAL NOT NULL, PRIMARY KEY (team_id, user_id));
 CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
@@ -205,6 +209,7 @@ class Accounts:
             raise AccountError("You're the team's only owner. Make someone else an owner before you leave.")
         self._do("DELETE FROM members WHERE team_id = ? AND user_id = ?", (team_id, user_id))
         self._do("DELETE FROM rules WHERE team_id = ? AND (owner_id = ? OR viewer = ?)", (team_id, user_id, user_id))
+        self._do("DELETE FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
         self._do("DELETE FROM requests WHERE team_id = ? AND status = 'pending' AND (owner_id = ? OR asker_id = ?)",
                  (team_id, user_id, user_id))
         self._touch(team_id)
@@ -260,6 +265,29 @@ class Accounts:
             raise AccountError("Only whoever connected it, or an owner, can take it away.")
         self._do("DELETE FROM connections WHERE id = ?", (connection_id,))
         self._touch(team_id)
+
+    # --------------------------------------------------------------- notes
+
+    def notes(self, team_id: str) -> dict:
+        """Everyone's notes on a team, the way members.MemberTeam takes them: {user: text}."""
+        return {r["user_id"]: r["text"] for r in self._all("SELECT user_id, text FROM notes WHERE team_id = ?", (team_id,))}
+
+    def note(self, team_id: str, user_id: str) -> dict:
+        row = self._one("SELECT text, updated FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
+        return {"text": row["text"] if row else "", "updated": row["updated"] if row else None, "max": MAX_NOTES}
+
+    def set_note(self, team_id: str, user_id: str, text: str) -> dict:
+        """What this person tells their own agent. Empty clears it."""
+        text = text.strip()
+        if len(text) > MAX_NOTES:
+            raise AccountError(f"Notes can be up to {MAX_NOTES} characters. Yours are {len(text)}.")
+        if text:
+            self._do("INSERT INTO notes (team_id, user_id, text, updated) VALUES (?, ?, ?, ?) "
+                     "ON CONFLICT (team_id, user_id) DO UPDATE SET text = excluded.text, updated = excluded.updated",
+                     (team_id, user_id, text, time.time()))
+        else:
+            self._do("DELETE FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
+        return self.note(team_id, user_id)
 
     # ------------------------------------------------------------- sharing
 
