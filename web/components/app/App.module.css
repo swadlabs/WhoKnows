@@ -402,3 +402,17 @@
   margin: 3px 0 0;
   accent-color: var(--ink);
 }
+
+.check {
+  display: flex;
+  gap: 12px;
+  padding: 12px 0;
+  cursor: pointer;
+}
+.check input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 3px 0 0;
+  accent-color: var(--ink);
+}

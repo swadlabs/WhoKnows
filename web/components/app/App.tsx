@@ -724,6 +724,7 @@ function SharingTab({ id }: { id: string }) {
         </p>
       )}
       <NotesForm id={id} />
+      <EmailToggle />
       <fieldset className={s.fieldset}>
         <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits and notes</legend>
         {modes.map(([key, title, text]) => (
@@ -832,5 +833,56 @@ function NotesForm({ id }: { id: string }) {
         </span>
       </div>
     </form>
+  );
+}
+
+// One email per request waiting on you, with the three choices as links. The setting covers all your teams.
+function EmailToggle() {
+  const [pref, setPref] = useState<{ requests: boolean; address: string | null } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    call<{ requests: boolean; address: string | null }>("GET", "/api/me/email")
+      .then(setPref)
+      .catch((e) => setError(message(e)));
+  }, []);
+
+  if (!pref) return error ? <p className={s.error}>{error}</p> : null;
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>Email</h2>
+      {pref.address ? (
+        <label className={s.check}>
+          <input
+            type="checkbox"
+            checked={pref.requests}
+            onChange={async (e) => {
+              const on = e.target.checked;
+              setError("");
+              setPref({ ...pref, requests: on }); // flips at once; put back if the server says no
+              try {
+                setPref(await call("POST", "/api/me/email", { requests: on }));
+              } catch (err) {
+                setPref({ ...pref, requests: !on });
+                setError(message(err));
+              }
+            }}
+          />
+          <span className={s.stackTight}>
+            <span className={s.strong}>Email me when a request is waiting on me</span>
+            <span className={s.dim}>
+              Sent to {pref.address}, with Always allow, Allow once and Deny as links. For all your teams.
+            </span>
+          </span>
+        </label>
+      ) : (
+        <p className={s.dim}>Your sign-in didn&apos;t give us an email address, so requests only show up here and on the bell.</p>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
