@@ -1,0 +1,82 @@
+// The app's line to the hosted API (whoknows/api.py). The site is on another origin, so it signs in with a
+// Bearer token, never the API's cookie: sign-in comes back here with ?wk_code=..., which is traded once at
+// POST /api/session. The token is kept in this browser until sign-out or until it runs out (30 days).
+import { API } from "@/lib/links";
+
+const KEY = "wk-token";
+
+export type User = { id: string; name: string; email: string | null; identities: { provider: string; login: string | null }[] };
+export type TeamRow = { id: string; name: string; role: string };
+export type Me = { user: User; teams: TeamRow[]; waiting_on_you: number };
+export type Member = { id: string; name: string; role: string };
+export type Connection = { id: string; kind: string; ref: string; added_by: string };
+export type TeamInfo = { team: { id: string; name: string }; you: string; members: Member[]; connections: Connection[] };
+export type Answer = {
+  question: string;
+  asked: number;
+  know: number;
+  who: { person: string; level: string; why: string }[];
+  quotes: { person: string; text: string }[];
+  notified: number;
+  waiting: { person: string; request: string }[];
+};
+export type Sharing = { default: "share" | "ask"; always: { id: string; name: string }[] };
+export type Choice = { id: "always" | "once" | "deny"; label: string };
+export type Incoming = { id: string; from: { id: string; name: string }; question: string; path: string; quote: string; asked: number; choices: Choice[] };
+export type Outgoing = { id: string; to: { id: string; name: string }; question: string; status: "pending" | "allowed" | "declined"; asked: number; path?: string; quote?: string };
+export type Requests = { for_you: Incoming[]; yours: Outgoing[] };
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
+
+// Storage can be off (private windows, some embeds); then the person just signs in again next visit.
+export function token(): string | null {
+  try {
+    return localStorage.getItem(KEY);
+  } catch {
+    return null;
+  }
+}
+
+function keep(value: string | null) {
+  try {
+    if (value) localStorage.setItem(KEY, value);
+    else localStorage.removeItem(KEY);
+  } catch {}
+}
+
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  const t = token();
+  if (t) headers.Authorization = `Bearer ${t}`;
+  if (method !== "GET") headers["Content-Type"] = "application/json";
+  let reply: Response;
+  try {
+    reply = await fetch(API + path, { method, headers, body: method === "GET" ? undefined : JSON.stringify(body ?? {}) });
+  } catch {
+    throw new ApiError(0, "Couldn't reach WhoKnows. Check your connection and try again.");
+  }
+  const data = await reply.json().catch(() => ({}));
+  if (reply.status === 401) keep(null);
+  if (!reply.ok) throw new ApiError(reply.status, data.error ?? `Something went wrong (${reply.status}).`);
+  return data as T;
+}
+
+/** Where a sign-in button goes: off to the provider, and back to this page. */
+export function signInUrl(provider: string, back: string): string {
+  return `${API}/auth/${provider}/start?next=${encodeURIComponent(back)}`;
+}
+
+/** Trade the one-time code sign-in came back with for a token. */
+export async function finishSignIn(code: string): Promise<void> {
+  const { token: t } = await call<{ token: string }>("POST", "/api/session", { code });
+  keep(t);
+}
+
+export async function signOut(): Promise<void> {
+  await call("POST", "/auth/logout").catch(() => {});
+  keep(null);
+}
