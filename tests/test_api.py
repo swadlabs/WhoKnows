@@ -6,6 +6,7 @@ network. The last test runs the real HTTP server on localhost.
 """
 
 import json
+import time
 import threading
 import unittest
 import urllib.error
@@ -18,6 +19,7 @@ from test_members import SHOP, Source
 from whoknows.accounts import Accounts
 from whoknows.api import App, Limits, allow_list, serve, web_origin
 from whoknows.auth import SignIn
+from whoknows.notify import Links, LogMailer
 
 JSON = {"Content-Type": "application/json"}
 
@@ -293,6 +295,91 @@ class NotesTests(unittest.TestCase):
         self.sam.go("POST", f"{self.team}/notes", {"text": "I own refunds."})
         self.assertEqual(self.sam.go("POST", f"{self.team}/notes", {"text": ""}).body["text"], "")
         self.assertEqual(self.maya.go("POST", f"{self.team}/ask", self.QUESTION).body["who"], [])
+
+
+class EmailTests(unittest.TestCase):
+    """Maya asks first. Sam's question sends her one email, and its links let her answer without the app."""
+
+    QUESTION = {"question": "who knows the upload retry?"}
+
+    def setUp(self):
+        self.accounts = Accounts(":memory:")
+        signin = SignIn("https://whoknows.test", b"s" * 32, env=ENV, fetch=FakeProviders())
+        self.mail = LogMailer()
+        self.app = App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: SHOP, mailer=self.mail,
+                       background=False)
+        self.maya, self.sam = Browser(self.app), Browser(self.app)
+        self.maya.sign_in("github")
+        self.sam.sign_in("google")
+        team = self.maya.go("POST", "/api/teams", {"name": "Shop"}).body["id"]
+        self.sam.go("POST", "/api/join", {"code": self.maya.go("POST", f"/api/teams/{team}/invites").body["code"]})
+        self.maya.go("POST", f"/api/teams/{team}/connections", {"repo": "acme/shop"})
+        self.maya.go("POST", f"/api/teams/{team}/sharing", {"default": "ask"})
+        self.team = f"/api/teams/{team}"
+
+    def tearDown(self):
+        for _, _, team in self.app._built.values():
+            team.close()
+        self.accounts.close()
+
+    def ask(self):
+        return self.sam.go("POST", f"{self.team}/ask", self.QUESTION).body
+
+    def link(self, choice):
+        text = self.mail.sent[-1]["text"]
+        return next(l.split(": ", 1)[1] for l in text.splitlines() if l.startswith(dict(once="Allow once", always="Always allow",
+                                                                                           deny="Deny")[choice] + ": "))
+
+    def open(self, url, method="GET", form=""):
+        target = url.replace("https://whoknows.test", "")
+        return self.app.handle(method, target, {"Content-Type": "application/x-www-form-urlencoded"}, form.encode())
+
+    def test_a_new_request_sends_maya_one_email_with_the_quote_and_three_links(self):
+        self.ask()
+        self.assertEqual(len(self.mail.sent), 1)
+        email = self.mail.sent[0]
+        self.assertEqual(email["to"], "maya@example.com")
+        self.assertIn("Sam Ortiz", email["subject"])
+        self.assertIn("backoff", email["text"])
+        lines = [l.split(":")[0] for l in email["text"].splitlines() if "/answer/" in l]
+        self.assertEqual(lines, ["Always allow", "Allow once", "Deny"])
+        self.ask()  # the same thing asked again while it waits: no second email
+        self.assertEqual(len(self.mail.sent), 1)
+
+    def test_opening_a_link_only_shows_it_and_the_button_answers(self):
+        self.ask()
+        url = self.link("once")
+        shown = self.open(url)
+        self.assertEqual(shown.status, 200)
+        self.assertIn("backoff", shown.body)
+        self.assertIn('value="once"', shown.body)
+        self.assertEqual(self.sam.go("GET", f"{self.team}/requests").body["yours"][0]["status"], "pending")
+        token = url.split("/answer/")[1].split("?")[0]
+        done = self.open(f"/answer/{token}", "POST", "choice=once")
+        self.assertEqual(done.status, 200)
+        self.assertIn("Allow once", done.body)
+        self.assertIn("backoff", self.sam.go("GET", f"{self.team}/requests").body["yours"][0]["quote"])
+        self.assertEqual(self.open(f"/answer/{token}", "POST", "choice=always").status, 409)
+
+    def test_always_allow_from_the_email_is_remembered(self):
+        self.ask()
+        token = self.link("always").split("/answer/")[1].split("?")[0]
+        self.open(f"/answer/{token}", "POST", "choice=always")
+        self.assertEqual(self.ask()["waiting"], [])
+
+    def test_a_changed_or_old_link_does_nothing(self):
+        self.ask()
+        token = self.link("deny").split("/answer/")[1].split("?")[0]
+        self.assertEqual(self.open(f"/answer/{token[:-2]}xx", "POST", "choice=always").status, 404)
+        links = Links(b"s" * 32)
+        self.assertIsNone(links.read(token, now=time.time() + 8 * 86400))
+        self.assertIsNone(Links(b"t" * 32).read(token))  # another server's secret
+
+    def test_maya_can_turn_the_emails_off(self):
+        self.assertEqual(self.maya.go("GET", "/api/me/email").body, {"requests": True, "address": "maya@example.com"})
+        self.assertFalse(self.maya.go("POST", "/api/me/email", {"requests": False}).body["requests"])
+        self.assertEqual(len(self.ask()["waiting"]), 1)  # the request still waits in the app
+        self.assertEqual(self.mail.sent, [])
 
 
 class Clock:
