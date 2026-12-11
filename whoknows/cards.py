@@ -119,7 +119,7 @@ def when_words(epoch: float, now: datetime) -> str:
     days = (now.date() - t.date()).days
     at = clock.fmt(t.hour * 60 + t.minute)
     if days <= 0:
-        return f"tonight at {at}" if t.hour < 5 else f"today at {at}"
+        return f"today at {at}"
     if days == 1:
         return f"yesterday at {at}"
     if days < 7:

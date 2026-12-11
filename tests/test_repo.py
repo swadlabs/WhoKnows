@@ -102,6 +102,8 @@ class HelperTests(unittest.TestCase):
         self.assertEqual(when_words((NOW - timedelta(days=1)).timestamp(), NOW), "yesterday at 12:00 PM")
         self.assertEqual(when_words((NOW - timedelta(days=21)).timestamp(), NOW), "3 weeks ago")
         self.assertEqual(when_words(datetime(2025, 3, 2, tzinfo=timezone.utc).timestamp(), NOW), "in March 2025")
+        # Early-morning work is just today: nothing about who was up at night.
+        self.assertEqual(when_words(NOW.replace(hour=4, minute=54).timestamp(), NOW), "today at 4:54 AM")
 
 
 if __name__ == "__main__":
