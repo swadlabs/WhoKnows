@@ -181,3 +181,24 @@ class AccountRouteTests(unittest.TestCase):
         self.assertIn("Deleted", self.slack.responses[-1]["text"])
         self.assertIsNone(self.accounts.user_by_identity("slack", "T1:U1"))
         self.assertIsNone(self.accounts.slack_workspace("T1"))  # Maya was its only member, so the team went too
+
+
+class TidyTests(unittest.TestCase):
+    """What the privacy page promises: sign-ins and invites go when they run out, requests after 30 days."""
+
+    def test_what_has_run_out_is_deleted(self):
+        import time as clock
+
+        accounts = Accounts(":memory:")
+        maya = accounts.sign_in("github", "1", "Maya Chen")
+        sam = accounts.sign_in("google", "2", "Sam Ortiz")
+        team = accounts.create_team(maya["id"], "Shop")["id"]
+        accounts.new_session(maya["id"])
+        accounts.invite(team, maya["id"])
+        accounts.hold(team, maya["id"], sam["id"], "q", "notes/commits.md", "words")
+        self.assertEqual(accounts.tidy(), {"sessions": 0, "invites": 0, "requests": 0})
+        later = clock.time() + 31 * 86400
+        self.assertEqual(accounts.tidy(now=later), {"sessions": 1, "invites": 1, "requests": 1})
+        self.assertIsNotNone(accounts.user(maya["id"]))  # the people and the team stay
+        self.assertIsNotNone(accounts.team(team))
+        accounts.close()
