@@ -1,13 +1,13 @@
 <a href="https://swadlabs.github.io/WhoKnows/next/"><img src="docs/readme/hero.jpg" alt="The WhoKnows website: WHO WROTE THIS? / WHOKNOWS. on a grainy rainbow field. Every engineer gets an agent. It answers from what they've already written, and waits when they're busy." width="100%"></a>
 
-Everyone on the team gets their own AI agent. When you need something, your agent finds **whoever knows about it**, gets what **that person's rules** allow, and **waits for their yes** before touching their files or their time. Nobody gets woken up.
+Everyone on the team gets their own AI agent. **Your agent asks your team's agents, so you don't have to.** It finds whoever knows about something, answers with the exact source, and gets only what **that person's rules** allow. People only get pinged when their own rules say so, whether they're away, heads-down, or asleep.
 
-**Website: [swadlabs.github.io/WhoKnows](https://swadlabs.github.io/WhoKnows/next/)**. Play the demo on the real engine, running in your browser.
+**Website: [swadlabs.github.io/WhoKnows](https://swadlabs.github.io/WhoKnows/next/)**. Play the demo on the real engine, running in your browser, or **[sign in and use it with your team](https://swadlabs.github.io/WhoKnows/next/app/)**.
 
 <table>
   <tr>
     <td width="33%" valign="top"><h3>1.2</h3>people notified per question (29 in a group chat)</td>
-    <td width="33%" valign="top"><h3>0</h3>pings from an agent to anyone asleep</td>
+    <td width="33%" valign="top"><h3>0</h3>pings from an agent to anyone who was busy</td>
     <td width="33%" valign="top"><h3>49%</h3>of questions answered on the spot from shared notes</td>
   </tr>
 </table>
@@ -22,17 +22,31 @@ Everyone on the team gets their own AI agent. When you need something, your agen
   <a href="https://discord.gg/NdTDPptqSs"><img src="docs/readme/btn-discord.png" alt="Try it in Discord" height="44"></a>
 </p>
 
-A 10-person capstone team, the night before demo day. Everything below comes from running the real agents, and at five points you decide for a teammate. In Discord, DM the bot and say `seat nina`, and bring a friend to take Omar's seat. Every step, with the reply you should get, is in [Test it with the demo team](#test-it-with-the-demo-team).
+The demo is a made-up 10-person capstone team the night before demo day. Everything in it comes from running the real agents, and at five points you decide for a teammate. In Discord, DM the bot and say `seat nina`, and bring a friend to take Omar's seat. Every step, with the reply you should get, is in [Test it with the demo team](#test-it-with-the-demo-team).
 
-**[Demo video (1:25)](https://youtu.be/fG9bHwREPaI)** · **[How it works](#how-the-agents-decide)** · **[In numbers](#in-numbers)** · **[Rogue agent](#when-an-agent-goes-rogue)** · **[Test it](#test-it-with-the-demo-team)** · **[Code](#run-it-yourself)** · **[Discord](https://discord.gg/NdTDPptqSs)** · [![tests](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml/badge.svg)](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml)
+**[Use it with your team](#use-it-with-your-team)** · **[Demo video (1:25)](https://youtu.be/fG9bHwREPaI)** · **[How it works](#how-the-agents-decide)** · **[In numbers](#in-numbers)** · **[Rogue agent](#when-an-agent-goes-rogue)** · **[Test it](#test-it-with-the-demo-team)** · **[Code](#run-it-yourself)** · **[Discord](https://discord.gg/NdTDPptqSs)** · [![tests](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml/badge.svg)](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml)
 
-Built for the Cubbie Hackathon at DevHacks 2026, Track 2 (agent-to-agent coordination).
+Started at the Cubbie Hackathon at DevHacks 2026, Track 2 (agent-to-agent coordination), and now being built into a product for any small team.
 
-## The night
+## Use it with your team
+
+1. **Sign in** at [the app](https://swadlabs.github.io/WhoKnows/next/app/) with GitHub, Google or Microsoft. Use the account you commit with, so your agent can find your work.
+2. **Make a team** and send teammates an invite link. Everyone who joins gets their own agent.
+3. **Connect the team's public GitHub repos.** Each agent learns its own person's commits and the CODEOWNERS lines that name them. Contributors who never signed up get no agent, and nothing they wrote is used.
+4. **Ask.** "Who knows the upload retry?" goes to every teammate's agent at once. The ones that know answer with one line of why, and quote their person's own commit messages, naming the commit. Nobody is notified.
+
+Each person decides what their agent may share, under **Your sharing**:
+
+- **Share on its own** (the default): your agent quotes your commit messages to teammates without asking you.
+- **Ask me first**: teammates still see that you know and which file you changed, but your words wait. You get a request showing exactly what would be shared, with three choices: **Always allow** (that teammate, from now on), **Allow once** (just this), or **Deny**. They see the quote only after a yes.
+
+The app is a client of the hosted API in [`whoknows/api.py`](whoknows/api.py). To run your own, see [Run it for a real team](#run-it-for-a-real-team).
+
+## The demo
 
 <a href="https://swadlabs.github.io/WhoKnows/next/#mission"><img src="docs/readme/demo.gif" alt="The demo on the website at 1:07 AM: Nina asks who knows the payments code, the question fans out to her teammates' agents, the answers come back quoted from Omar's and Theo's notes with their sources, and her request for Omar's draft is held until morning. Wake-ups and pings to people stay at 0." width="100%"></a>
 
-<sub>Recorded from the website. The demo replays a run of the real engine in this repo, and switches to the live engine, running in your browser, as soon as you leave the script. Each circle is a teammate's agent, and a moon marks someone asleep.</sub>
+<sub>Recorded from the website. The demo replays a run of the real engine in this repo, and switches to the live engine, running in your browser, as soon as you leave the script. Each circle is a teammate's agent, and a muted bell marks someone who's busy.</sub>
 
 1:07 AM. A 10-person capstone team demos at 9:00 AM. Checkout fails after the card step, and Nina doesn't know who wrote the payments code.
 
@@ -49,11 +63,12 @@ At five points you decide for a teammate, and the rest of the night follows from
 
 ## Who needs this
 
-On a team of ten, nobody knows who knows what. The answer to "who did the payments code?" is buried in a group chat, the file you need is on someone's laptop, and the one person who can help went to bed two hours ago. So you ping everyone, wake someone up, or wait. Psychologists call a team's sense of who knows what its *transactive memory* (Wegner, 1985): groups work best when each member knows where knowledge lives instead of holding all of it. WhoKnows gives every teammate an agent that is that memory for them.
+On a team of ten, nobody knows who knows what. The answer to "who did the payments code?" is buried in a group chat, the file you need is on someone's laptop, and the one person who can help is in a meeting, heads-down, or asleep. So you ping everyone, interrupt someone, or wait. Psychologists call a team's sense of who knows what its *transactive memory* (Wegner, 1985): groups work best when each member knows where knowledge lives instead of holding all of it. WhoKnows gives every teammate an agent that is that memory for them.
 
-It's for any group where the person who knows is often busy or asleep:
+It's for any group where the person who knows is often busy:
 
-- **Capstone and senior design.** Eight to twelve people, one demo day, and nobody remembers who wrote which part. That's the night above.
+- **Capstone and senior design.** Eight to twelve people, one demo day, and nobody remembers who wrote which part. That's the demo above.
+- **Small software teams.** "Who changed the API?" gets an answer from the agents, without a message to the whole channel.
 - **Hackathon teams.** Thirty-six hours, and half the team is asleep at any given moment. "Who changed the API?" gets an answer without waking anyone.
 - **Student orgs.** Officers graduate and take what they know with them. The backup check spots the parts only one person knows while there's still time to hand them over.
 - **Research labs.** "Which script made figure 3?" gets answered from a grad student's own notes, with the file named, even at 2 AM.
@@ -64,7 +79,7 @@ It's for any group where the person who knows is often busy or asleep:
 
 Each agent works for one person and answers only for them. These rules are in the code, not just in a prompt, so a confused or tricked agent still can't break them.
 
-**Find who knows.** Nina's agent asks all nine agents at once. Each one checks its own person's work: the team plan, the repo's CODEOWNERS file, recent commits, and what the person said they're doing tonight. Two answer. The other seven just say no.
+**Find who knows.** Nina's agent asks all nine agents at once. Each one checks its own person's work: the team plan, the repo's CODEOWNERS file, recent commits, and what the person said they're doing. Two answer. The other seven just say no.
 
 **Share by each person's rules.** Every file sits in one of three tiers, set by its owner:
 
@@ -80,7 +95,7 @@ Secrets and personal folders are always in the last tier, whatever a person's ow
 
 **No part rests on one person.** The agents also count who knows each part the demo depends on. When it's only one person, a teammate who is awake and watches that code is asked to be the backup, and their agent pulls the shareable notes right away.
 
-**Ask before acting.** An agent asks its person before giving away their time, before sharing anything not marked shareable, and before any change to their files. A change request is drafted on the owner's side and shown as an exact before and after, with red flags added in code: large deletions, anything that looks like a key, and requests to skip approval. **If they're asleep, the question waits for morning.** News goes into one summary, and anything done without asking goes on a receipt, with one tap to make it ask first next time. In all 48 branches, no phone lights up for someone asleep, and a test checks it.
+**Ask before acting.** An agent asks its person before giving away their time, before sharing anything not marked shareable, and before any change to their files. A change request is drafted on the owner's side and shown as an exact before and after, with red flags added in code: large deletions, anything that looks like a key, and requests to skip approval. **If they're busy or asleep, the question waits until they're free.** News goes into one summary, and anything done without asking goes on a receipt, with one tap to make it ask first next time. In all 48 branches, no phone lights up for someone asleep, and a test checks it.
 
 **Settle conflicts.** Two fixes for the same lines wait side by side and the owner picks. Three people who need the same person get one shared slot instead of three interruptions. Two people writing the README get a split. A part nobody owns gets a volunteer, starting with whoever is awake and good at it.
 
@@ -163,14 +178,14 @@ An awake person answers within 15 minutes and a sleeping one 15 minutes after wa
 
 ## Try it on a real repo
 
-The night runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, plus any CODEOWNERS lines that name them. Ask who knows something: every agent checks its own person's history, the ones who know answer with one line of why, and they quote their own commit messages about it, naming the commit. Nobody is notified.
+The demo runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, plus any CODEOWNERS lines that name them. Ask who knows something: every agent checks its own person's history, the ones who know answer with one line of why, and they quote their own commit messages about it, naming the commit. Nobody is notified.
 
 ```sh
 git clone https://github.com/pallets/flask
 python3 -m whoknows.repo flask "who knows the session cookie code?" "why do blueprints need unique names?"
 ```
 
-Or skip the clone and read it straight from GitHub's API (set `GITHUB_TOKEN` for private repos and a higher rate limit):
+Or skip the clone and read it straight from GitHub's API (set `GITHUB_TOKEN` for a higher rate limit, and for private repos on your own machine):
 
 ```sh
 python3 -m whoknows.repo github:pallets/flask "who knows the session cookie code?"
@@ -327,12 +342,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 97 tests, about 20 seconds
+python3 -m unittest discover -s tests          # 279 tests, about 40 seconds
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 97 tests cover:
+The 279 tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -346,25 +361,30 @@ The 97 tests cover:
 - the benchmark
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
+- the hosted API: accounts, sign-in, teams and invites, rate limits, sharing rules, and requests answered with Always allow, Allow once or Deny
 
-GitHub Actions runs them on Python 3.9 and 3.13 on every push, and checks that the site's traces match the code.
+GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the site's traces match the code, and type-checks and builds the website.
 
 ## Run it for a real team
 
-The demo team is made up. The API runs WhoKnows for real people: they sign in with GitHub, Google or Microsoft, make a team, invite each other with a link, and connect the team's GitHub repos. Each member gets an agent that knows their own commits (found by their GitHub login or a verified email) and the CODEOWNERS lines that name them. Contributors who never signed up get no agent, and nothing they wrote is used.
+The demo team is made up. The API runs WhoKnows for real people, and [the app](#use-it-with-your-team) is its front end: people sign in with GitHub, Google or Microsoft, make a team, invite each other with a link, and connect the team's GitHub repos. Each member gets an agent that knows their own commits (found by their GitHub login or a verified email) and the CODEOWNERS lines that name them.
 
 ```sh
 export WHOKNOWS_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
 export WHOKNOWS_BASE_URL=https://whoknows.example.com
 export WHOKNOWS_GITHUB_CLIENT_ID=...      # an OAuth app whose callback is <base>/auth/github/callback
 export WHOKNOWS_GITHUB_CLIENT_SECRET=...  # Google and Microsoft work the same way
-export GITHUB_TOKEN=...                   # optional: private repos and a higher rate limit
+export GITHUB_TOKEN=...                   # optional: a higher rate limit. Keep it to public repos
+export WHOKNOWS_WEB_ORIGIN=https://app.example.com  # optional: the app, if it's on another site
+export WHOKNOWS_ALLOW=maya,@example.com   # optional: only these people may sign in
 python3 -m whoknows.api                   # PORT, default 8400
 ```
 
-The routes are listed at the top of [`whoknows/api.py`](whoknows/api.py): sign in, `/api/me`, teams, invites, join, connections, and `POST /api/teams/<id>/ask` with `{"question": "..."}`, which has your own agent ask everyone else's. Browsers use the session cookie, other clients send the same token as `Authorization: Bearer`.
+The routes are listed at the top of [`whoknows/api.py`](whoknows/api.py): sign in, `/api/me`, teams, invites, join, connections, `POST /api/teams/<id>/ask` with `{"question": "..."}` (your own agent asks everyone else's), and `/sharing` and `/requests` for each person's rules and the requests waiting on them. Browsers on the API's own site use the session cookie. The app, on another site, trades a one-time sign-in code for a token and sends it as `Authorization: Bearer`. Each person has rate limits, so one account can't use up the server's GitHub allowance.
 
-To put it online, [docs/hosting.md](docs/hosting.md) walks through Railway step by step, using `Dockerfile.api`.
+Don't give `GITHUB_TOKEN` access to private repos on a server other people sign up to: anyone can connect any repo by name, and the server reads it with that one token.
+
+To put it online, [docs/hosting.md](docs/hosting.md) walks through Railway step by step, using `Dockerfile.api`, and how to point the app at it.
 
 ## Run the Discord bot on your own server
 
@@ -387,7 +407,7 @@ The bot creates the three channels above: `#backchannel`, `#team-board` and `#te
 
 Without an API key the bot understands the phrasings in the walkthrough and similar ones. With a key, Claude Haiku reads anything else into the same small set of actions, and Claude Sonnet drafts changes the demo has no recipe for. A model's output is only ever a proposal that the owner approves.
 
-## How it fits Track 2
+## Where it started: DevHacks Track 2
 
 | Requirement | How WhoKnows meets it |
 |---|---|
@@ -412,21 +432,25 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/story.py` | The 1 AM story and the rogue story |
 | `whoknows/bench.py` | The benchmark against a group chat and messaging your best guess |
 | `whoknows/repo.py` | WhoKnows on any real git repo: an agent per contributor, built from their own commits |
+| `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
+| `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |
 | `whoknows/live.py`, `whoknows/bot.py` | Live seats and the Discord bot |
 | `whoknows/understand.py`, `whoknows/drafting.py` | Reading what people type, and drafting changes |
-| `site/` | The playable site |
+| `web/` | The website (Next.js): the playable demo, and the app at `/app/` |
+| `site/` | The original playable site |
 | `tools/shoot.py`, `tools/readme_shots.py` | Screenshots of the site: one set for checking the design, one for this README (`docs/readme/`) |
 | `Dockerfile`, `requirements-bot.txt` | The Discord bot as a container, and the two packages it needs |
+| `Dockerfile.api`, `docs/hosting.md` | The API as a container, and hosting it on Railway |
 | `docs/design.md` | The design on one page: goals, protocol, threat model, trade-offs |
 | `docs/discord.md` | Hosting the public Discord demo |
 | `docs/video.md` | Shot list and script for the 90 second demo video |
 
 ## Limits
 
-This is a hackathon prototype. All agents run in one process, and the files are folders on one machine. In real use each agent would run on its own person's device and talk over the network, which is why the protocol only ever passes short answers, checked quotes, and explicitly allowed files. Routing and search match words, so a question phrased very differently from the plan and the notes can miss. Everyone in the demo is made up, and so are their files and keys.
+It's early. A team's agents all run in one process on the server, and for now they know only commit messages and CODEOWNERS from public repos. Private repos need each team to grant its own access (a GitHub App), which isn't built yet, and neither are email or push notifications for requests. Routing and search match words, so a question phrased very differently from the commits and notes can miss. Everyone in the demo is made up, and so are their files and keys.
 
 ---
 
-Built at DevHacks 2026 for the Cubbie Hackathon, Track 2, by Aadharsh Arunn and Swayam. The people, files and keys in the story are made up.
+Started at DevHacks 2026 for the Cubbie Hackathon, Track 2, by Aadharsh Arunn and Swayam Vinod Sugandhi. The people, files and keys in the demo are made up.
 
-[Play the night](https://swadlabs.github.io/WhoKnows/next/) · [Try it in Discord](https://discord.gg/NdTDPptqSs) · [One-page design](docs/design.md) · [How we measured it](#in-numbers)
+[Use it with your team](https://swadlabs.github.io/WhoKnows/next/app/) · [Play the demo](https://swadlabs.github.io/WhoKnows/next/) · [Try it in Discord](https://discord.gg/NdTDPptqSs) · [One-page design](docs/design.md) · [How we measured it](#in-numbers)
