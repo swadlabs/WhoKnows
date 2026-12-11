@@ -29,6 +29,7 @@ own agent (members.py).
     POST   /api/teams/<id>/requests/<rid>      {"choice": "always" | "once" | "deny"}
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
+    GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
     GET    /answer/<token>?choice=once         the page an email's link opens: one button to confirm
     POST   /answer/<token>                     that button (a form, not JSON: the token is the proof)
 
@@ -92,6 +93,7 @@ from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
 from .members import MemberTeam
 from .notify import CHOICES, Links, LogMailer, mailer_from_env, page, request_email
+from .slack import Slack
 from .sources import GitHub, SourceError
 
 MAX_BODY = 64 * 1024
@@ -111,6 +113,12 @@ LIMITS = {
     "share": (60, 60 * 60),        # sharing changes and answers to requests
     "mail": (20, 60 * 60),         # emails to one person about requests (more just wait in the app)
 }
+
+
+class AskError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
 
 
 class Reply:
@@ -173,7 +181,7 @@ class App:
 
     def __init__(self, accounts: Accounts, signin: SignIn, base_url: str, source_for=None, now=time.time,
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
-                 mailer=None, background: bool = True):
+                 mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -186,6 +194,7 @@ class App:
         self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
+        self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
         self._building: dict[str, threading.Lock] = {}
@@ -236,6 +245,8 @@ class App:
                                      ("Access-Control-Max-Age", "600")])
         url = urllib.parse.urlsplit(target)
         path, query = url.path, dict(urllib.parse.parse_qsl(url.query))
+        if path.startswith("/slack/"):  # Slack signs its own requests, as forms or JSON
+            return self.slack.handle(method, path, query, headers, body)
         m = re.fullmatch(r"/answer/([A-Za-z0-9_.-]{20,400})", path)
         if m:  # from an email, so a plain form: the token in the address is what proves who's answering
             return self._answer_page(method, m.group(1), query, body)
@@ -342,7 +353,9 @@ class App:
             return _json(200, self.accounts.requests(team_id, me["id"]))
         if rest == "/requests" and method == "POST" and cid:
             try:
-                return _json(200, self.accounts.answer(team_id, cid, me["id"], str(data.get("choice", ""))))
+                answered = self.accounts.answer(team_id, cid, me["id"], str(data.get("choice", "")))
+                self.slack.answered(cid)
+                return _json(200, answered)
             except LookupError:
                 return _error(404, "Nothing here.")  # not yours to answer, or no such request
         return _error(404, "Nothing here.")
@@ -399,7 +412,10 @@ class App:
     # -------------------------------------------------------------- email
 
     def _tell(self, owner_id: str, request_id: str) -> None:
-        """One email to the request's owner, if they want one and haven't had too many this hour."""
+        """Tell the request's owner: a Slack DM if they use WhoKnows from Slack, else one email,
+        if they want one and haven't had too many this hour."""
+        if self.slack.tell(owner_id, request_id):
+            return
         address = self.accounts.email_of(owner_id)
         if not address or not self.accounts.wants_email(owner_id) or self.limits.wait("mail", owner_id):
             return
@@ -429,6 +445,7 @@ class App:
                 return Reply(400, page("Pick one", "<p>Go back to the email and pick a choice.</p>"), safe)
             try:
                 self.accounts.answer(req["team_id"], req["id"], req["owner_id"], choice)
+                self.slack.answered(req["id"])
             except AccountError as e:
                 return Reply(409, page("Already answered", f"<p>{html.escape(str(e))}</p>"), safe)
             done = {"always": f"{req['asker_name']} sees the quote, and their agent quotes you from now on.",
@@ -454,25 +471,43 @@ class App:
     # ---------------------------------------------------------- the agents
 
     def _ask(self, team_id: str, me: dict, data: dict) -> Reply:
-        question = " ".join(str(data.get("question", "")).split())
+        try:
+            return _json(200, self.ask_for(team_id, me["id"], str(data.get("question", ""))))
+        except AskError as e:
+            return _error(e.status, str(e))
+
+    def ask_for(self, team_id: str, user_id: str, question: str) -> dict:
+        """One member's agent asks everyone else's: the answer, with anything held back turned into requests.
+        The web app and Slack both come through here."""
+        question = " ".join(question.split())
         if not question:
-            return _error(400, "Ask something.")
+            raise AskError(400, "Ask something.")
         if len(question) > MAX_QUESTION:
-            return _error(400, f"Keep it under {MAX_QUESTION} characters.")
+            raise AskError(400, f"Keep it under {MAX_QUESTION} characters.")
         if not self.accounts.connections(team_id):
-            return _error(409, "Connect a repo first, so the agents have something to know.")
-        team = self.team_agents(team_id)
-        result = team.ask(me["id"], question, rules=self.accounts.rules(team_id), notes=self.accounts.notes(team_id))
+            raise AskError(409, "Connect a repo first, so the agents have something to know.")
+        try:
+            team = self.team_agents(team_id)
+            result = team.ask(user_id, question, rules=self.accounts.rules(team_id), notes=self.accounts.notes(team_id))
+        except SourceError as e:
+            raise AskError(502, f"Couldn't read a connected repo: {e}.") from None
         # What an ask-first teammate's agent wanted to share waits for their yes. The asker only learns who.
         waiting = []
         for held in result.pop("held"):
-            rid, new = self.accounts.hold(team_id, held["owner"], me["id"], question, held["path"], held["text"])
+            rid, new = self.accounts.hold(team_id, held["owner"], user_id, question, held["path"], held["text"])
             waiting.append({"person": held["person"], "request": rid})
             result["notified"] += new
             if new:
                 self._tell(held["owner"], rid)
         result["waiting"] = waiting
-        return _json(200, result)
+        return result
+
+    def forget_team(self, team_id: str) -> None:
+        """Drop a team's built agents, when its data is deleted."""
+        with self._lock:
+            built = self._built.pop(team_id, None)
+        if built:
+            built[2].close()
 
     def team_agents(self, team_id: str) -> MemberTeam:
         """The team's agents, built once and rebuilt when someone joins, leaves or connects something."""
@@ -564,14 +599,15 @@ def main() -> int:
         return 1
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
     mailer = mailer_from_env()
-    app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer)
+    app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ))
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
           f"Sign in with: {', '.join(p['name'] for p in signin.available())}. "
           f"{f'Only {len(allow)} people or domains may sign in.' if allow else 'Anyone may sign up.'}"
           f"{f' Web app: {web}.' if web else ''}"
-          f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}")
+          f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}"
+          f"{' Slack is on.' if app.slack.on else ''}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
