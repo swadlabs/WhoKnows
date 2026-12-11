@@ -9,6 +9,8 @@ Once the app is in a workspace, everyone there can use it:
 | `/whoknows notes I own billing and refunds` | Tells your own agent what you own. `notes` shows them, `notes clear` clears them. |
 | `/whoknows ask first` / `/whoknows share` | Whether your agent asks you before quoting your commits and notes. |
 | `/whoknows requests` | What's waiting on your yes. |
+| `/whoknows link` / `/whoknows unlink` | Joins your Slack account to the account you sign in with on the web, or splits them again. The link only you see works for 15 minutes, and the app shows whose Slack account it is before joining them. |
+| `/whoknows delete my account` | Deletes everything WhoKnows keeps about you, after a confirm. |
 
 When your agent asks you first, the request comes as a DM from WhoKnows with
 **Always allow**, **Allow once** and **Deny**. When you answer, whoever asked
@@ -94,8 +96,9 @@ settings:
 - `commands` for `/whoknows`, `chat:write` and `im:write` to DM requests and
   answers, `users:read` and `users:read.email` for each person's name and the
   email their commits are matched by. It can't read channels or messages.
-- The workspace's bot token is stored in the accounts database on the
-  server's volume, like everything else WhoKnows keeps. Uninstalling the app
-  makes Slack revoke it, and WhoKnows forgets it.
+- The workspace's bot token is stored encrypted (whoknows/seal.py), under a
+  key made from `WHOKNOWS_SECRET`, so a copy of the database alone doesn't
+  give anyone the token. Uninstalling the app makes Slack revoke it, and
+  WhoKnows forgets it.
 - Every request from Slack is checked against the signing secret and must be
   less than five minutes old.

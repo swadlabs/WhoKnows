@@ -8,11 +8,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WHOKNOWS_ACCOUNTS_DB=/data/accounts.db
 WORKDIR /app
 
-# The engine is standard library only, so there's nothing to pip install.
 # ca-certificates: the API reads connected repos from GitHub over HTTPS.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates \
     && rm -rf /var/lib/apt/lists/*
+
+# The engine is standard library only. The one package is for sealing stored tokens (whoknows/seal.py).
+COPY requirements-api.txt ./
+RUN pip install --no-cache-dir -r requirements-api.txt
 
 COPY whoknows/ ./whoknows/
 
