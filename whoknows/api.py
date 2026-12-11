@@ -20,6 +20,8 @@ own agent (members.py).
     DELETE /api/teams/<id>/connections/<cid>
     POST   /api/teams/<id>/leave
     POST   /api/teams/<id>/ask                 {"question"}: your agent asks everyone else's
+    GET    /api/teams/<id>/notes               what you've told your own agent
+    POST   /api/teams/<id>/notes               {"text"}: up to 4000 characters, empty to clear
     GET    /api/teams/<id>/sharing             whether your agent shares or asks you first, and who you always allow
     POST   /api/teams/<id>/sharing             {"default": "share" | "ask"}
     DELETE /api/teams/<id>/sharing/<user>      stop always allowing that teammate
@@ -40,8 +42,9 @@ the token by sending people to /auth/github/start?next=<a page of the web
 app>; they come back to that page with ?wk_code=..., a one-time code that's
 good for a minute, which the page trades at POST /api/session.
 
-Each person picks whether their agent quotes their commit messages on its own
-or asks them first. When it asks, the asker gets "waiting" with the teammate's
+Each person can write notes for their own agent, which it's found by and quotes
+like their commits. Each person picks whether their agent quotes their commit
+messages and notes on its own or asks them first. When it asks, the asker gets "waiting" with the teammate's
 name and never the words; the teammate sees exactly what would be shared, with
 three choices in this order: Always allow (this teammate, from now on), Allow
 once (just what they saw), Deny. Only after a yes does the asker see the quote.
@@ -283,7 +286,7 @@ class App:
                                "members": self.accounts.members(team_id),
                                "connections": self.accounts.connections(team_id)})
         action = {"/invites": "invite", "/connections": "connect", "/ask": "ask",
-                  "/sharing": "share", "/requests": "share"}.get(rest)
+                  "/sharing": "share", "/requests": "share", "/notes": "share"}.get(rest)
         if action and method in ("POST", "DELETE"):
             if wait := self.limits.wait(action, me["id"]):
                 return _slow_down(wait)
@@ -300,6 +303,10 @@ class App:
             return _json(200, {"ok": True})
         if rest == "/ask" and method == "POST" and not cid:
             return self._ask(team_id, me, data)
+        if rest == "/notes" and method == "GET" and not cid:
+            return _json(200, self.accounts.note(team_id, me["id"]))
+        if rest == "/notes" and method == "POST" and not cid:
+            return _json(200, self.accounts.set_note(team_id, me["id"], str(data.get("text", ""))))
         if rest == "/sharing" and method == "GET" and not cid:
             return _json(200, self.accounts.sharing(team_id, me["id"]))
         if rest == "/sharing" and method == "POST" and not cid:
@@ -375,7 +382,7 @@ class App:
         if not self.accounts.connections(team_id):
             return _error(409, "Connect a repo first, so the agents have something to know.")
         team = self.team_agents(team_id)
-        result = team.ask(me["id"], question, rules=self.accounts.rules(team_id))
+        result = team.ask(me["id"], question, rules=self.accounts.rules(team_id), notes=self.accounts.notes(team_id))
         # What an ask-first teammate's agent wanted to share waits for their yes. The asker only learns who.
         waiting = []
         for held in result.pop("held"):
