@@ -20,6 +20,7 @@ export type Answer = {
   notified: number;
   waiting: { person: string; request: string }[];
 };
+export type Notes = { text: string; updated: number | null; max: number };
 export type Sharing = { default: "share" | "ask"; always: { id: string; name: string }[] };
 export type Choice = { id: "always" | "once" | "deny"; label: string };
 export type Incoming = { id: string; from: { id: string; name: string }; question: string; path: string; quote: string; asked: number; choices: Choice[] };

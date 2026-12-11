@@ -18,6 +18,11 @@ particular teammates. Rules come in with every ask, as {owner: {"*": default,
 teammate: "share"}}, so changing them never means fetching the repos again.
 When an ask-first owner's agent would have quoted something, ask() returns it
 under "held", for the API to put in front of the owner and keep from the asker.
+
+Members can also write notes for their own agent ("I own billing; ask me about
+refunds"). Notes come in with every ask too, as {member: text}. The agent finds
+its person by them as it does by their commits, and quotes them under the same
+rules, since they live beside the commit notes in notes/.
 """
 
 from __future__ import annotations
@@ -25,18 +30,20 @@ from __future__ import annotations
 import dataclasses
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 from . import search
 from .cards import Card
 from .network import Network
 from .policy import ASK, Policy
-from .repo import RepoAgent, _notes_text, ask_from, build_team
+from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team
 from .workspace import Workspace
 
 
 SHARE = "share"
 NOTES = "notes/*"
+MINE = "notes/mine.md"  # what the member wrote for their own agent
 
 
 def _rules_for(rule: dict) -> dict:
@@ -101,16 +108,33 @@ class MemberTeam:
                                    cards[person["id"]], team, None))
         self.net.start(0)
 
-    def ask(self, member_id: str, question: str, show: int = 5, quote_from: int = 3, rules: dict | None = None) -> dict:
-        """A member's own agent asks everyone else's, under everyone's sharing rules as they are now."""
+    def ask(self, member_id: str, question: str, show: int = 5, quote_from: int = 3, rules: dict | None = None,
+            notes: dict | None = None) -> dict:
+        """A member's own agent asks everyone else's, with everyone's notes and sharing rules as they are now."""
         agent = self.net.agents.get(member_id)
         if agent is None:
             raise KeyError(member_id)
         with self._lock:
+            self._notes(notes or {})
             self._apply(rules or {})
             result = ask_from(self.net, agent, question, show, quote_from)
             result["held"] = self._held(member_id, question, agent.last_hits[:quote_from])
         return result
+
+    def _notes(self, notes: dict) -> None:
+        """Put each member's own notes in their agent's workspace, and make them something it can be found by."""
+        for pid, other in self.net.agents.items():
+            text = (notes.get(pid) or "").strip()
+            other.card.claims = [c for c in other.card.claims if c.part != MINE]
+            path = other.ws.resolve(MINE)
+            if not text:
+                path.unlink(missing_ok=True)
+                continue
+            if not other.ws.exists(MINE) or other.ws.read(MINE) != text + "\n":
+                other.ws.write(MINE, text + "\n")
+            first = text.splitlines()[0][:120]
+            other.card.claims.append(RepoClaim(MINE, "claims", f"wrote in their notes: {first}", time.time(),
+                                               frozenset(search.terms(text)), bare="wrote about this in their own notes"))
 
     def _apply(self, rules: dict) -> None:
         for pid, other in self.net.agents.items():

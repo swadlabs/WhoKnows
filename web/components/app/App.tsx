@@ -14,6 +14,7 @@ import {
   token,
   type Answer,
   type Me,
+  type Notes,
   type Requests,
   type Sharing,
   type TeamInfo,
@@ -344,7 +345,7 @@ function Team({
     ["ask", "Ask"],
     ["requests", mine ? `Requests (${mine})` : "Requests"],
     ["team", "Team"],
-    ["sharing", "Your sharing"],
+    ["sharing", "Your agent"],
   ];
   // Answering or asking changes what's waiting, here and on the bell.
   const changed = async () => {
@@ -537,7 +538,7 @@ function RequestsTab({ id, requests, onAnswered }: { id: string; requests: Reque
                 </button>
               ))}
             </div>
-            <p className={s.mono}>Always allow lets {r.from.name}&apos;s agent quote your commits from now on. You can take it back under Your sharing.</p>
+            <p className={s.mono}>Always allow lets {r.from.name}&apos;s agent quote your commits from now on. You can take it back under Your agent.</p>
           </div>
         ))}
       </section>
@@ -711,7 +712,7 @@ function SharingTab({ id }: { id: string }) {
   if (!sharing) return error ? <p className={s.error}>{error}</p> : <p className={s.quiet}>Loading…</p>;
 
   const modes: ["share" | "ask", string, string][] = [
-    ["share", "Share on its own", "Your agent quotes your commit messages to teammates without asking. Nobody pings you."],
+    ["share", "Share on its own", "Your agent quotes your commit messages and notes to teammates without asking. Nobody pings you."],
     ["ask", "Ask me first", "Teammates still see that you know, but your words wait for your yes. You get a request with Always allow, Allow once and Deny."],
   ];
 
@@ -722,8 +723,9 @@ function SharingTab({ id }: { id: string }) {
           {error}
         </p>
       )}
+      <NotesForm id={id} />
       <fieldset className={s.fieldset}>
-        <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits</legend>
+        <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits and notes</legend>
         {modes.map(([key, title, text]) => (
           <label key={key} className={s.mode} data-on={sharing.default === key || undefined}>
             <input
@@ -757,5 +759,78 @@ function SharingTab({ id }: { id: string }) {
         )}
       </section>
     </div>
+  );
+}
+
+// What you tell your own agent: it's found by these words and quotes them, under the same rules as your commits.
+function NotesForm({ id }: { id: string }) {
+  const [notes, setNotes] = useState<Notes | null>(null);
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"" | "saving" | "saved">("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    call<Notes>("GET", `/api/teams/${id}/notes`)
+      .then((n) => {
+        setNotes(n);
+        setText(n.text);
+      })
+      .catch((e) => setError(message(e)));
+  }, [id]);
+
+  if (!notes) return error ? <p className={s.error}>{error}</p> : null;
+  const changed = text.trim() !== notes.text;
+
+  return (
+    <form
+      className={s.stackTight}
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setState("saving");
+        setError("");
+        try {
+          const n = await call<Notes>("POST", `/api/teams/${id}/notes`, { text });
+          setNotes(n);
+          setText(n.text);
+          setState("saved");
+        } catch (err) {
+          setError(message(err));
+          setState("");
+        }
+      }}
+    >
+      <label htmlFor="notes" className={s.h2Plain}>
+        Notes for your agent
+      </label>
+      <p className={s.dim}>
+        What you own, what to ask you about, when you&apos;re away. Teammates&apos; agents find you by these words and can quote them, under the
+        rules below.
+      </p>
+      <textarea
+        id="notes"
+        className={s.notes}
+        rows={6}
+        maxLength={notes.max}
+        placeholder={"I own billing and refunds. Ask me about the Stripe webhooks.\nOn leave until Jan 5."}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          setState("");
+        }}
+      />
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+      <div className={s.row}>
+        <button type="submit" className="pill pill-primary" disabled={!changed || state === "saving"}>
+          {state === "saving" ? "Saving…" : "Save notes"}
+        </button>
+        <span className={s.mono} aria-live="polite">
+          {state === "saved" ? "Saved. Your agent uses them from the next question." : `${text.length} / ${notes.max}`}
+        </span>
+      </div>
+    </form>
   );
 }

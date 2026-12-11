@@ -167,6 +167,7 @@
 .row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .split {
@@ -362,6 +363,16 @@
   border-color: var(--pop);
   background: var(--pop);
   color: var(--on-pop);
+}
+
+.notes {
+  min-height: 140px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  line-height: 1.5;
+  resize: vertical;
 }
 
 .fieldset {

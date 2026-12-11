@@ -110,6 +110,36 @@ class SharingRuleTests(unittest.TestCase):
         self.assertEqual(result["held"], [])
 
 
+class NotesTests(unittest.TestCase):
+    """What a member tells their own agent: found by it, quoted from it, under their rules."""
+
+    NOTES = {"u_new": "I own billing and refunds. Ask me about the Stripe webhooks."}
+    QUESTION = "who knows the refunds webhooks?"
+
+    def setUp(self):
+        self.team = MemberTeam([MAYA, LEE, NEW], [SHOP, DOCS], now=NOW)
+
+    def tearDown(self):
+        self.team.close()
+
+    def test_notes_make_someone_with_no_commits_findable_and_quotable(self):
+        self.assertEqual(self.team.ask("u_maya", self.QUESTION)["who"], [])
+        result = self.team.ask("u_maya", self.QUESTION, notes=self.NOTES)
+        self.assertEqual([w["person"] for w in result["who"]], ["Rin"])
+        self.assertIn("billing", result["who"][0]["why"])
+        self.assertTrue(any("Stripe webhooks" in q["text"] for q in result["quotes"]))
+
+    def test_asking_first_holds_the_notes_too(self):
+        result = self.team.ask("u_maya", self.QUESTION, notes=self.NOTES, rules={"u_new": {"*": "ask"}})
+        self.assertEqual(result["who"][0]["why"], "wrote about this in their own notes")
+        self.assertEqual(result["quotes"], [])
+        self.assertEqual([(h["owner"], h["path"]) for h in result["held"]], [("u_new", "notes/mine.md")])
+
+    def test_clearing_the_notes_forgets_them(self):
+        self.team.ask("u_maya", self.QUESTION, notes=self.NOTES)
+        self.assertEqual(self.team.ask("u_maya", self.QUESTION, notes={})["who"], [])
+
+
 class OwnerTests(unittest.TestCase):
     def test_matched_by_verified_email_or_github_login(self):
         self.assertEqual(owner_of({"emails": ["maya@example.com"]}, [MAYA]), MAYA)
