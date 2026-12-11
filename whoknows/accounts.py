@@ -75,6 +75,8 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE TABLE IF NOT EXISTS notes (
     team_id TEXT NOT NULL REFERENCES teams(id), user_id TEXT NOT NULL, text TEXT NOT NULL,
     updated REAL NOT NULL, PRIMARY KEY (team_id, user_id));
+CREATE TABLE IF NOT EXISTS prefs (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), email_requests INTEGER NOT NULL DEFAULT 1);
 CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
@@ -357,6 +359,33 @@ class Accounts:
                     mine.update(path=r["path"], quote=r["quote"])
                 yours.append(mine)
         return {"for_you": for_you, "yours": yours}
+
+    def request(self, request_id: str) -> dict | None:
+        """One request with the names on it, for an answer link's page."""
+        row = self._one("SELECT r.*, t.name AS team_name FROM requests r JOIN teams t ON t.id = r.team_id WHERE r.id = ?",
+                        (request_id,))
+        if not row:
+            return None
+        asker = self.user(row["asker_id"])
+        row["asker_name"] = asker["name"] if asker else "A teammate"
+        row["expired"] = row["created"] < time.time() - REQUEST_DAYS * DAY
+        return row
+
+    def email_of(self, user_id: str) -> str | None:
+        """Where to email someone: the address on their account, else one from a sign-in."""
+        user = self.user(user_id)
+        if not user:
+            return None
+        return user["email"] or next((i["email"] for i in user["identities"] if i["email"]), None)
+
+    def wants_email(self, user_id: str) -> bool:
+        row = self._one("SELECT email_requests FROM prefs WHERE user_id = ?", (user_id,))
+        return bool(row["email_requests"]) if row else True
+
+    def set_wants_email(self, user_id: str, on: bool) -> dict:
+        self._do("INSERT INTO prefs (user_id, email_requests) VALUES (?, ?) "
+                 "ON CONFLICT (user_id) DO UPDATE SET email_requests = excluded.email_requests", (user_id, int(bool(on))))
+        return {"requests": self.wants_email(user_id), "address": self.email_of(user_id)}
 
     def waiting_on(self, user_id: str) -> int:
         """How many requests are waiting on this person, across all their teams."""

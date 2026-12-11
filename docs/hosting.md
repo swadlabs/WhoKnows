@@ -51,6 +51,8 @@ Back in the Railway service's **Variables**:
 | `GITHUB_TOKEN` | a fine-grained token that can only read public repos (see below) |
 | `WHOKNOWS_ALLOW` | optional: who may sign in, as GitHub logins, emails and `@domains`, separated by commas. Leave it out and anyone can sign up |
 | `WHOKNOWS_WEB_ORIGIN` | optional: the web app's address, like `https://app.example.com`, if it's on another site (see below) |
+| `RESEND_API_KEY` | optional: emails people when a request waits on them (see below). Without it the emails go to the log |
+| `WHOKNOWS_MAIL_FROM` | optional: who the emails are from, like `WhoKnows <whoknows@yourdomain.com>` |
 
 Railway redeploys when variables change. Never commit any of these to the repo.
 
@@ -119,6 +121,25 @@ The site in `web/` already does all of this at `/app/`. To turn it on:
 2. In the GitHub repo, **Settings → Secrets and variables → Actions →
    Variables**, add `WHOKNOWS_API_URL` = `https://<your domain>`. The site's
    build reads it, so the next deploy of the site has a working `/app/`.
+
+## Emails about requests
+
+When someone's agent asks them first, they get one email per request with the
+words and three links: Always allow, Allow once, Deny. A link opens a page on
+the API with one button, so a mail scanner opening links answers nothing.
+People can turn the emails off in the app, under Your agent.
+
+1. Make an account at [resend.com](https://resend.com) (the free plan is
+   plenty to start).
+2. **Domains → Add domain**, and add the DNS records it shows where your
+   domain is registered. Until that's verified, Resend only delivers to your
+   own address, from `onboarding@resend.dev`.
+3. **API Keys → Create API key**, with sending access only.
+4. In Railway's **Variables**, set `RESEND_API_KEY` to it and
+   `WHOKNOWS_MAIL_FROM` to an address on the verified domain.
+
+The server's log says at start which it's using. A failed send is logged and
+loses nothing: the request still waits in the app.
 
 ## Cost
 

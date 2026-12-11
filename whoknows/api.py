@@ -27,6 +27,10 @@ own agent (members.py).
     DELETE /api/teams/<id>/sharing/<user>      stop always allowing that teammate
     GET    /api/teams/<id>/requests            what's waiting on your yes, and what you're waiting on
     POST   /api/teams/<id>/requests/<rid>      {"choice": "always" | "once" | "deny"}
+    GET    /api/me/email                       whether you get an email when a request waits on you
+    POST   /api/me/email                       {"requests": true | false}
+    GET    /answer/<token>?choice=once         the page an email's link opens: one button to confirm
+    POST   /answer/<token>                     that button (a form, not JSON: the token is the proof)
 
 Signed in is a session cookie (HttpOnly, SameSite=Lax, Secure on https), or
 the same token as "Authorization: Bearer" for clients that aren't browsers.
@@ -49,6 +53,10 @@ name and never the words; the teammate sees exactly what would be shared, with
 three choices in this order: Always allow (this teammate, from now on), Allow
 once (just what they saw), Deny. Only after a yes does the asker see the quote.
 
+When a request is new, its owner gets one email (notify.py) with the quote and
+three links, unless they turned emails off. Without RESEND_API_KEY the email
+goes to the server log instead.
+
 Each person can only do so much in a while (LIMITS), so one account can't use
 up the server's GitHub allowance or its hosting budget. WHOKNOWS_ALLOW, when
 set, is who may sign in at all: GitHub logins, email addresses, and @domains.
@@ -59,6 +67,7 @@ set, is who may sign in at all: GitHub logins, email addresses, and @domains.
     WHOKNOWS_WEB_ORIGIN=https://app.example.com    optional: the web app, if it's on another site
     WHOKNOWS_ALLOW=maya,sam@example.com,@example.com   optional: only these people may sign in
     GITHUB_TOKEN=...            optional: a higher GitHub rate limit (keep it to public repos)
+    RESEND_API_KEY=... WHOKNOWS_MAIL_FROM="WhoKnows <whoknows@example.com>"   optional: email requests
     python3 -m whoknows.api     listens on PORT (default 8400)
 
 Standard library only. Not part of the browser bundle.
@@ -66,6 +75,7 @@ Standard library only. Not part of the browser bundle.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -81,6 +91,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
 from .members import MemberTeam
+from .notify import CHOICES, Links, LogMailer, mailer_from_env, page, request_email
 from .sources import GitHub, SourceError
 
 MAX_BODY = 64 * 1024
@@ -98,6 +109,7 @@ LIMITS = {
     "connect": (20, 60 * 60),      # connecting or disconnecting repos (each one rebuilds the agents)
     "join": (10, 10 * 60),         # tries at an invite code
     "share": (60, 60 * 60),        # sharing changes and answers to requests
+    "mail": (20, 60 * 60),         # emails to one person about requests (more just wait in the app)
 }
 
 
@@ -125,6 +137,8 @@ class Limits:
 
     def wait(self, action: str, who: str) -> int:
         """0 if who may do action now (and it's counted), or how many seconds until they may."""
+        if action not in self.rules:
+            return 0
         most, window = self.rules[action]
         now = self.now()
         with self._lock:
@@ -158,7 +172,8 @@ class App:
     """Every route, as a plain function of the request, so tests can call it without a socket."""
 
     def __init__(self, accounts: Accounts, signin: SignIn, base_url: str, source_for=None, now=time.time,
-                 limits: Limits | None = None, allow: set | None = None, web: str | None = None):
+                 limits: Limits | None = None, allow: set | None = None, web: str | None = None,
+                 mailer=None, background: bool = True):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -168,6 +183,9 @@ class App:
         self.limits = limits or Limits(now=now)
         self.allow = allow or set()
         self.web = web
+        self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
+        self.links = Links(signin.secret)
+        self.background = background  # send email on its own thread, so asking never waits on it
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
         self._building: dict[str, threading.Lock] = {}
@@ -218,6 +236,9 @@ class App:
                                      ("Access-Control-Max-Age", "600")])
         url = urllib.parse.urlsplit(target)
         path, query = url.path, dict(urllib.parse.parse_qsl(url.query))
+        m = re.fullmatch(r"/answer/([A-Za-z0-9_.-]{20,400})", path)
+        if m:  # from an email, so a plain form: the token in the address is what proves who's answering
+            return self._answer_page(method, m.group(1), query, body)
         if method not in ("GET", "HEAD") and not headers.get("content-type", "").startswith("application/json"):
             return _error(415, "Send JSON (Content-Type: application/json).")
         if len(body) > MAX_BODY:
@@ -263,6 +284,10 @@ class App:
         if path == "/api/me" and method == "GET":
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
                                "waiting_on_you": self.accounts.waiting_on(me["id"])})
+        if path == "/api/me/email" and method == "GET":
+            return _json(200, {"requests": self.accounts.wants_email(me["id"]), "address": self.accounts.email_of(me["id"])})
+        if path == "/api/me/email" and method == "POST":
+            return _json(200, self.accounts.set_wants_email(me["id"], data.get("requests") is not False))
         if path == "/api/teams" and method == "POST":
             if wait := self.limits.wait("team", me["id"]):
                 return _slow_down(wait)
@@ -371,6 +396,61 @@ class App:
             return _error(400, "That sign-in code is used up or too old. Sign in again.")
         return _json(200, {"token": handoff[0], "expires_in": 30 * 86400})
 
+    # -------------------------------------------------------------- email
+
+    def _tell(self, owner_id: str, request_id: str) -> None:
+        """One email to the request's owner, if they want one and haven't had too many this hour."""
+        address = self.accounts.email_of(owner_id)
+        if not address or not self.accounts.wants_email(owner_id) or self.limits.wait("mail", owner_id):
+            return
+        req = self.accounts.request(request_id)
+        token = self.links.make(request_id, owner_id)
+        links = {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
+        subject, text, html_body = request_email(req["asker_name"], req["team_name"], req["question"], req["path"],
+                                                 req["quote"], links)
+        send = lambda: self.mailer.send(address, subject, text, html_body)
+        if self.background:
+            threading.Thread(target=send, daemon=True).start()
+        else:
+            send()
+
+    def _answer_page(self, method: str, token: str, query: dict, body: bytes) -> Reply:
+        """Opening the link only shows the request; the button on the page answers it."""
+        safe = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
+        link = self.links.read(token)
+        req = self.accounts.request(link["r"]) if link else None
+        if not req or req["owner_id"] != link["u"]:
+            return Reply(404, page("That link doesn't work", "<p>It may have run out. Open WhoKnows to see what's waiting.</p>"),
+                         safe)
+        labels = dict(CHOICES)
+        if method == "POST":
+            choice = dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace"))).get("choice", "")
+            if choice not in labels:
+                return Reply(400, page("Pick one", "<p>Go back to the email and pick a choice.</p>"), safe)
+            try:
+                self.accounts.answer(req["team_id"], req["id"], req["owner_id"], choice)
+            except AccountError as e:
+                return Reply(409, page("Already answered", f"<p>{html.escape(str(e))}</p>"), safe)
+            done = {"always": f"{req['asker_name']} sees the quote, and their agent quotes you from now on.",
+                    "once": f"{req['asker_name']} sees that one quote. Next time their agent asks again.",
+                    "deny": f"Nothing was shared. {req['asker_name']} sees that you declined."}[choice]
+            return Reply(200, page(f"{labels[choice]}: done", f"<p>{html.escape(done)}</p>"), safe)
+        if req["status"] != "pending" or req["expired"]:
+            return Reply(200, page("Already answered", "<p>This one's settled, or too old. They can ask again.</p>"), safe)
+        choice = query.get("choice") if query.get("choice") in labels else "once"
+        e = html.escape
+        message = (f"<p><strong>{e(req['asker_name'])}</strong> asked in {e(req['team_name'])}: "
+                   f"&ldquo;{e(req['question'])}&rdquo;</p><p>Their agent would like to share this:</p>"
+                   f"<blockquote style=\"margin:0 0 24px;padding:14px 18px;border-radius:14px;background:#e9e8e3\">"
+                   f"&ldquo;{e(req['quote'])}&rdquo;</blockquote>")
+        buttons = "".join(
+            f'<button name="choice" value="{c}" style="margin:0 8px 8px 0;min-height:44px;padding:0 20px;border-radius:999px;'
+            + ("border:1px solid #0f0f0f;background:#0f0f0f;color:#f2f1ed;" if c == choice else
+               "border:1px solid #0f0f0f;background:transparent;color:#0f0f0f;")
+            + f'font:500 15px system-ui,sans-serif;cursor:pointer">{e(label)}</button>' for c, label in CHOICES)
+        form = f'<form method="post" action="/answer/{e(token)}">{buttons}</form>'
+        return Reply(200, page(f"{labels[choice]}?", message, form), safe)
+
     # ---------------------------------------------------------- the agents
 
     def _ask(self, team_id: str, me: dict, data: dict) -> Reply:
@@ -389,6 +469,8 @@ class App:
             rid, new = self.accounts.hold(team_id, held["owner"], me["id"], question, held["path"], held["text"])
             waiting.append({"person": held["person"], "request": rid})
             result["notified"] += new
+            if new:
+                self._tell(held["owner"], rid)
         result["waiting"] = waiting
         return _json(200, result)
 
@@ -437,12 +519,13 @@ def serve(app: App, host: str = "127.0.0.1", port: int = 8400) -> ThreadingHTTPS
                 except Exception as e:  # never a stack trace to the client
                     print(f"Request failed: {type(e).__name__}: {e}", file=sys.stderr)
                     reply = _error(500, "Something went wrong on our side.")
-            data = b"" if reply.body is None else json.dumps(reply.body).encode()
+            page_html = isinstance(reply.body, str)  # the answer pages; everything else is JSON
+            data = b"" if reply.body is None else reply.body.encode() if page_html else json.dumps(reply.body).encode()
             self.send_response(reply.status)
             for name, value in reply.headers:
                 self.send_header(name, value)
             if reply.body is not None:
-                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Type", "text/html; charset=utf-8" if page_html else "application/json")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -480,13 +563,15 @@ def main() -> int:
         print(e, file=sys.stderr)
         return 1
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
-    app = App(accounts, signin, base, allow=allow, web=web)
+    mailer = mailer_from_env()
+    app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer)
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
           f"Sign in with: {', '.join(p['name'] for p in signin.available())}. "
           f"{f'Only {len(allow)} people or domains may sign in.' if allow else 'Anyone may sign up.'}"
-          f"{f' Web app: {web}.' if web else ''}")
+          f"{f' Web app: {web}.' if web else ''}"
+          f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}")
     try:
         server.serve_forever()
     except KeyboardInterrupt:
