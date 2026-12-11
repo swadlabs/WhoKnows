@@ -5,7 +5,8 @@ import { API } from "@/lib/links";
 
 const KEY = "wk-token";
 
-export type User = { id: string; name: string; email: string | null; identities: { provider: string; login: string | null }[] };
+export type Identity = { provider: string; login: string | null; email: string | null };
+export type User = { id: string; name: string; email: string | null; identities: Identity[] };
 export type TeamRow = { id: string; name: string; role: string };
 export type Me = { user: User; teams: TeamRow[]; waiting_on_you: number };
 export type Member = { id: string; name: string; role: string };
@@ -75,6 +76,11 @@ export function signInUrl(provider: string, back: string): string {
 export async function finishSignIn(code: string): Promise<void> {
   const { token: t } = await call<{ token: string }>("POST", "/api/session", { code });
   keep(t);
+}
+
+/** Forget this browser's sign-in without telling the server, for when the account is already gone. */
+export function forget(): void {
+  keep(null);
 }
 
 export async function signOut(): Promise<void> {

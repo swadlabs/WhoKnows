@@ -88,7 +88,9 @@ REPO = re.compile(r"^[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}$")
 
 
 class Accounts:
-    def __init__(self, path):
+    def __init__(self, path, seal=None):
+        """seal (seal.Seal) encrypts the tokens other services trust us with. The server always passes one."""
+        self.seal = seal
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(str(path), check_same_thread=False)
@@ -96,6 +98,10 @@ class Accounts:
         self.db.execute("PRAGMA foreign_keys = ON")
         self.db.executescript(SCHEMA)
         self._lock = threading.Lock()  # the API server answers from several threads
+        if seal:  # tokens saved before sealing existed get sealed now
+            for row in self._all("SELECT slack_team, bot_token FROM slack_workspaces WHERE bot_token IS NOT NULL"):
+                self._do("UPDATE slack_workspaces SET bot_token = ? WHERE slack_team = ?",
+                         (seal.close(row["bot_token"]), row["slack_team"]))
 
     def close(self) -> None:
         self.db.close()
@@ -420,16 +426,22 @@ class Accounts:
 
     # --------------------------------------------------------------- Slack
 
+    def _opened(self, row: dict | None) -> dict | None:
+        if row and self.seal:
+            row["bot_token"] = self.seal.open(row["bot_token"])
+        return row
+
     def slack_workspace(self, slack_team: str) -> dict | None:
-        return self._one("SELECT * FROM slack_workspaces WHERE slack_team = ?", (slack_team,))
+        return self._opened(self._one("SELECT * FROM slack_workspaces WHERE slack_team = ?", (slack_team,)))
 
     def slack_workspace_of(self, team_id: str) -> dict | None:
-        return self._one("SELECT * FROM slack_workspaces WHERE team_id = ?", (team_id,))
+        return self._opened(self._one("SELECT * FROM slack_workspaces WHERE team_id = ?", (team_id,)))
 
     def save_slack_workspace(self, slack_team: str, name: str, bot_token: str, installer_id: str) -> dict:
         """Installing in a workspace gives it a WhoKnows team, owned by whoever installed it.
         Installing again (a new token) keeps the same team."""
         known = self.slack_workspace(slack_team)
+        bot_token = self.seal.close(bot_token) if self.seal else bot_token
         if known and self.team(known["team_id"]):
             self._do("UPDATE slack_workspaces SET bot_token = ?, name = ? WHERE slack_team = ?",
                      (bot_token, name, slack_team))
@@ -463,6 +475,85 @@ class Accounts:
         """Everything a team has here: members, repos, invites, notes, rules, requests, its Slack link. Owners only."""
         if self.role(team_id, user_id) != "owner":
             raise AccountError("Only the team's owners can delete its data.")
+        self._drop_team(team_id)
+
+    def _drop_team(self, team_id: str) -> None:
         for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
+
+    # ------------------------------------------------------ your own account
+
+    WEB_SIGN_INS = ("github", "google", "microsoft")
+
+    def delete_user(self, user_id: str) -> dict:
+        """Everything about one person: their sign-ins, sessions, notes, rules, requests and memberships.
+        A team only they were on is deleted with them. A team they alone owned passes to whoever joined
+        it first after them. Repos they connected stay with their teams."""
+        if not self.user(user_id):
+            raise AccountError("No such account.")
+        deleted, passed = [], []
+        for t in self.teams_of(user_id):
+            others = [m for m in self.members(t["id"]) if m["id"] != user_id]
+            if not others:
+                self._drop_team(t["id"])
+                deleted.append(t["name"])
+                continue
+            if t["role"] == "owner" and not any(m["role"] == "owner" for m in others):
+                self._do("UPDATE members SET role = 'owner' WHERE team_id = ? AND user_id = ?", (t["id"], others[0]["id"]))
+                passed.append({"team": t["name"], "to": others[0]["name"]})
+            self._do("DELETE FROM members WHERE team_id = ? AND user_id = ?", (t["id"], user_id))
+            self._touch(t["id"])
+        # Teams they made that live on are credited to their owner now.
+        self._do("UPDATE teams SET created_by = (SELECT user_id FROM members WHERE team_id = teams.id AND role = 'owner' "
+                 "ORDER BY joined LIMIT 1) WHERE created_by = ?", (user_id,))
+        for sql in ("DELETE FROM rules WHERE owner_id = ? OR viewer = ?",
+                    "DELETE FROM requests WHERE owner_id = ? OR asker_id = ?"):
+            self._do(sql, (user_id, user_id))
+        for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
+                              ("invites", "created_by"), ("identities", "user_id")):
+            self._do(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
+        self._do("DELETE FROM users WHERE id = ?", (user_id,))
+        return {"deleted_teams": deleted, "passed_on": passed}
+
+    def link_slack(self, slack_user_id: str, into_id: str) -> dict:
+        """Make someone's Slack account and their web account one: the Slack account's teams, notes, rules
+        and requests move to the web account, and the Slack account is gone."""
+        if slack_user_id == into_id:
+            return self.user(into_id)
+        mine = self.user(into_id)
+        slack = self.user(slack_user_id)
+        if not mine or not slack:
+            raise AccountError("Sign in again first.")
+        if not any(i["provider"] == "slack" for i in slack["identities"]) or \
+                any(i["provider"] in self.WEB_SIGN_INS for i in slack["identities"]):
+            raise AccountError("That Slack account is already linked to a WhoKnows account.")
+        if any(i["provider"] == "slack" for i in mine["identities"]):
+            raise AccountError("Your account already has a Slack account linked. Unlink it first.")
+        a, b = slack_user_id, into_id
+        for table, column in (("members", "user_id"), ("notes", "user_id"), ("prefs", "user_id"),
+                              ("rules", "owner_id"), ("rules", "viewer"), ("requests", "owner_id"),
+                              ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
+                              ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by")):
+            # Where both accounts had a row (the same team, say), the web account's stays.
+            self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
+        self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "
+                 "(SELECT team_id FROM members WHERE user_id = ? AND role = 'owner')", (b, a))
+        for team in self.teams_of(b):
+            self._touch(team["id"])
+        self.delete_user(a)  # whatever didn't move: only duplicates, and the empty account
+        return self.user(b)
+
+    def unlink(self, user_id: str, provider: str) -> dict:
+        """Take one sign-in off an account. A web account keeps at least one way to sign in on the web;
+        unlinking Slack means the next /whoknows from that Slack account starts a new account."""
+        user = self.user(user_id)
+        if not any(i["provider"] == provider for i in user["identities"]):
+            raise AccountError(f"No {provider} sign-in on your account.")
+        web = [i for i in user["identities"] if i["provider"] in self.WEB_SIGN_INS]
+        if provider in self.WEB_SIGN_INS and len(web) <= 1:
+            raise AccountError("That's your only way to sign in. Add another first, or delete your account.")
+        self._do("DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider))
+        for team in self.teams_of(user_id):
+            self._touch(team["id"])  # their commits may have been found by that sign-in's email
+        return self.user(user_id)

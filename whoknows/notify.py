@@ -41,8 +41,8 @@ class Links:
     def __init__(self, secret: bytes):
         self.key = hmac.new(secret, b"whoknows email links", hashlib.sha256).digest()
 
-    def make(self, request_id: str, owner_id: str, now: float | None = None) -> str:
-        raw = _b64(json.dumps({"r": request_id, "u": owner_id, "exp": int((now or time.time()) + LINK_DAYS * 86400)},
+    def make(self, request_id: str, owner_id: str, now: float | None = None, seconds: int = LINK_DAYS * 86400) -> str:
+        raw = _b64(json.dumps({"r": request_id, "u": owner_id, "exp": int((now or time.time()) + seconds)},
                               separators=(",", ":")).encode())
         return raw + "." + _b64(hmac.new(self.key, raw.encode(), hashlib.sha256).digest())
 
