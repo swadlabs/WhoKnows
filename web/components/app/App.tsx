@@ -9,10 +9,12 @@ import {
   ApiError,
   call,
   finishSignIn,
+  forget,
   signInUrl,
   signOut,
   token,
   type Answer,
+  type Identity,
   type Me,
   type Notes,
   type Requests,
@@ -23,27 +25,34 @@ import s from "./App.module.css";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const JOIN_KEY = "wk-join";
+const LINK_KEY = "wk-link-slack"; // a /whoknows link token, kept through signing in
 type Tab = "ask" | "requests" | "team" | "sharing";
 
 function message(e: unknown) {
   return e instanceof Error ? e.message : "Something went wrong.";
 }
 
-// The team being looked at lives in the address (?team=t_...), so reload and the back button keep it.
+// Where you are lives in the address (?team=t_... or ?account), so reload and the back button keep it.
 function teamInUrl(): string | null {
   return new URLSearchParams(location.search).get("team");
 }
 
-function go(team: string | null) {
+function accountInUrl(): boolean {
+  return new URLSearchParams(location.search).has("account");
+}
+
+function go(team: string | null, account = false) {
   const url = new URL(location.href);
-  url.search = team ? `?team=${team}` : "";
+  url.search = account ? "?account" : team ? `?team=${team}` : "";
   history.pushState(null, "", url);
 }
 
 export default function App() {
   const [me, setMe] = useState<Me | null>(null);
-  const [phase, setPhase] = useState<"loading" | "out" | "in">("loading");
+  const [phase, setPhase] = useState<"loading" | "out" | "in" | "deleted">("loading");
   const [team, setTeam] = useState<string | null>(null);
+  const [account, setAccount] = useState(false);
+  const [linkToken, setLinkToken] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("ask");
   const [error, setError] = useState("");
 
@@ -61,14 +70,21 @@ export default function App() {
     const url = new URL(location.href);
     const code = url.searchParams.get("wk_code");
     const join = url.searchParams.get("join");
+    const link = url.searchParams.get("link_slack");
     try {
       if (join) sessionStorage.setItem(JOIN_KEY, join); // kept through the trip to the sign-in provider
+      if (link) sessionStorage.setItem(LINK_KEY, link);
     } catch {}
     url.searchParams.delete("wk_code");
     url.searchParams.delete("join");
-    history.replaceState(null, "", url); // the one-time code shouldn't stay in the address or history
+    url.searchParams.delete("link_slack");
+    history.replaceState(null, "", url); // one-time codes shouldn't stay in the address or history
     setTeam(teamInUrl());
-    const onBack = () => setTeam(teamInUrl());
+    setAccount(accountInUrl());
+    const onBack = () => {
+      setTeam(teamInUrl());
+      setAccount(accountInUrl());
+    };
     window.addEventListener("popstate", onBack);
 
     (async () => {
@@ -79,10 +95,19 @@ export default function App() {
       }
       if (!token()) return setPhase("out");
       let pending: string | null = null;
+      let linking: string | null = link;
       try {
         pending = sessionStorage.getItem(JOIN_KEY);
         sessionStorage.removeItem(JOIN_KEY);
+        linking = sessionStorage.getItem(LINK_KEY);
+        sessionStorage.removeItem(LINK_KEY);
       } catch {}
+      if (linking) {
+        // Linking is decided on the account screen, after it shows whose Slack account this is.
+        setLinkToken(linking);
+        go(null, true);
+        setAccount(true);
+      }
       if (pending) {
         try {
           const joined = await call<{ id: string }>("POST", "/api/join", { code: pending });
@@ -100,7 +125,14 @@ export default function App() {
   const open = (id: string | null, to: Tab = "ask") => {
     go(id);
     setTeam(id);
+    setAccount(false);
     setTab(to);
+    setError("");
+  };
+  const clearLink = useCallback(() => setLinkToken(null), []);
+  const openAccount = () => {
+    go(null, true);
+    setAccount(true);
     setError("");
   };
 
@@ -131,7 +163,9 @@ export default function App() {
             <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
             {waiting > 0 && <span className={`${s.count} num`}>{waiting}</span>}
           </button>
-          <span className={s.name}>{me.user.name}</span>
+          <button type="button" className={s.name} onClick={openAccount}>
+            {me.user.name}
+          </button>
           <button
             type="button"
             className="pill pill-ghost pill-small"
@@ -160,8 +194,28 @@ export default function App() {
         )}
         {phase === "loading" && <p className={s.quiet}>Loading…</p>}
         {phase === "out" && <SignIn />}
-        {phase === "in" && me && !team && <Teams me={me} onOpen={(id) => open(id)} onChange={refresh} />}
-        {phase === "in" && me && team && (
+        {phase === "deleted" && (
+          <div className={s.narrow}>
+            <h1 className={s.title}>Deleted</h1>
+            <p className={s.lede}>Everything WhoKnows kept about you is gone, and you&apos;re signed out.</p>
+          </div>
+        )}
+        {phase === "in" && me && account && (
+          <Account
+            me={me}
+            linkToken={linkToken}
+            onLinkDone={clearLink}
+            onChange={refresh}
+            onBack={() => open(null)}
+            onDeleted={() => {
+              forget();
+              setMe(null);
+              setPhase("deleted");
+            }}
+          />
+        )}
+        {phase === "in" && me && !account && !team && <Teams me={me} onOpen={(id) => open(id)} onChange={refresh} />}
+        {phase === "in" && me && !account && team && (
           <Team key={team} id={team} me={me} tab={tab} onTab={setTab} onBack={() => open(null)} onChange={refresh} />
         )}
       </main>
@@ -884,5 +938,194 @@ function EmailToggle() {
         </p>
       )}
     </section>
+  );
+}
+
+// ----------------------------------------------------------------- your account
+
+const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack" };
+const WEB = ["github", "google", "microsoft"];
+const CONFIRM = "delete my account";
+
+function Account({
+  me,
+  linkToken,
+  onLinkDone,
+  onChange,
+  onBack,
+  onDeleted,
+}: {
+  me: Me;
+  linkToken: string | null;
+  onLinkDone: () => void;
+  onChange: () => Promise<void>;
+  onBack: () => void;
+  onDeleted: () => void;
+}) {
+  const [preview, setPreview] = useState<{ name: string; workspace: string } | null>(null);
+  const [typed, setTyped] = useState("");
+  const [said, setSaid] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!linkToken) return;
+    call<{ name: string; workspace: string }>("GET", `/api/me/link?token=${encodeURIComponent(linkToken)}`)
+      .then(setPreview)
+      .catch((e) => {
+        setError(message(e));
+        onLinkDone();
+      });
+  }, [linkToken, onLinkDone]);
+
+  const act = async (fn: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await fn();
+      setSaid(done);
+      await onChange();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ids = me.user.identities;
+  const web = ids.filter((i) => WEB.includes(i.provider)).length;
+  const hasSlack = ids.some((i) => i.provider === "slack");
+  const detail = (i: Identity) =>
+    i.provider === "slack" ? "Requests for you come as Slack DMs" : [i.login, i.email].filter(Boolean).join(" · ") || "Signed in";
+
+  return (
+    <div className={`${s.page} ${s.narrowLeft}`}>
+      <div className={s.heading}>
+        <button type="button" className={s.back} onClick={onBack}>
+          ← Your teams
+        </button>
+        <h1 className={s.title}>Your account</h1>
+      </div>
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+
+      {linkToken && preview && (
+        <div className={s.confirm}>
+          <span className={s.kick}>From /whoknows link</span>
+          <p className={s.confirmTitle}>
+            Link the Slack account <span className={s.mark2}>{preview.name} in {preview.workspace}</span> to this account?
+          </p>
+          <p className={s.dim}>
+            Its teams, notes and requests move here, and requests for you come as Slack DMs. Only say yes if that Slack account is yours:
+            if someone sent you this link, theirs would act as you.
+          </p>
+          <div className={s.row}>
+            <button
+              type="button"
+              className="pill pill-primary"
+              disabled={busy}
+              onClick={() =>
+                act(async () => {
+                  await call("POST", "/api/me/link", { token: linkToken });
+                  onLinkDone();
+                }, `Linked. ${preview.workspace} is now one of your teams.`)
+              }
+            >
+              Link it
+            </button>
+            <button type="button" className="pill pill-ghost" disabled={busy} onClick={onLinkDone}>
+              Not mine
+            </button>
+          </div>
+        </div>
+      )}
+
+      <section className={s.stackTight}>
+        <h2 className={s.h2}>How you sign in</h2>
+        <ul className={s.list}>
+          {ids.map((i) => {
+            const only = WEB.includes(i.provider) && web <= 1;
+            return (
+              <li key={i.provider} className={s.line}>
+                <span className={s.lineMain}>
+                  <span className={s.strong}>{PROVIDERS[i.provider] ?? i.provider}</span>
+                  <span className={s.mono}>{detail(i)}</span>
+                </span>
+                {only ? (
+                  <span className={s.mono}>your only web sign-in</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={s.textButton}
+                    disabled={busy}
+                    onClick={() =>
+                      act(
+                        () => call("DELETE", `/api/me/identities/${i.provider}`),
+                        i.provider === "slack"
+                          ? "Unlinked. Your teams stay here; using /whoknows in Slack again starts a separate account."
+                          : "Unlinked.",
+                      )
+                    }
+                  >
+                    Unlink
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        {!hasSlack && !linkToken && (
+          <p className={s.dim}>
+            Use WhoKnows in Slack too? Type <span className={s.path}>/whoknows link</span> there, and open the link it gives you.
+          </p>
+        )}
+        {said && (
+          <p className={s.dim} aria-live="polite">
+            {said}
+          </p>
+        )}
+      </section>
+
+      <form
+        className={s.stackTight}
+        onSubmit={async (e) => {
+          e.preventDefault();
+          setBusy(true);
+          setError("");
+          try {
+            await call("DELETE", "/api/me", { confirm: typed });
+            onDeleted();
+          } catch (err) {
+            setError(message(err));
+            setBusy(false);
+          }
+        }}
+      >
+        <h2 className={s.h2}>Delete your account</h2>
+        <p className={s.dim}>
+          This deletes your notes, sharing rules and requests, your sign-ins, and your place on every team. A team only you are on is
+          deleted too. A team you alone own passes to whoever joined it first after you. Repos you connected stay with the team. It
+          can&apos;t be undone.
+        </p>
+        <label htmlFor="confirm-delete" className={s.label}>
+          Type <span className={s.path}>{CONFIRM}</span> to confirm
+        </label>
+        <div className={s.row}>
+          <input
+            id="confirm-delete"
+            className={s.field}
+            autoComplete="off"
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+          <button type="submit" className={`pill ${s.danger}`} disabled={busy || typed.trim().toLowerCase() !== CONFIRM}>
+            Delete my account
+          </button>
+        </div>
+      </form>
+    </div>
   );
 }
