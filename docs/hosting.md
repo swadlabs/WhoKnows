@@ -112,6 +112,14 @@ GitHub Pages puts all of an account's sites on one origin
 (`https://<name>.github.io`), so every page there counts as the web app. A
 custom domain for the web app avoids that.
 
+The site in `web/` already does all of this at `/app/`. To turn it on:
+
+1. On Railway, set `WHOKNOWS_WEB_ORIGIN` to `https://swadlabs.github.io`
+   (just the origin, no path).
+2. In the GitHub repo, **Settings → Secrets and variables → Actions →
+   Variables**, add `WHOKNOWS_API_URL` = `https://<your domain>`. The site's
+   build reads it, so the next deploy of the site has a working `/app/`.
+
 ## Cost
 
 Railway bills a plan fee plus what the service uses. Check
