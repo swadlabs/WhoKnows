@@ -1,0 +1,2 @@
+# The API server (Dockerfile.api). The engine is standard library only; this seals stored tokens (whoknows/seal.py).
+cryptography==50.0.1

@@ -346,12 +346,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 309 tests, about 45 seconds
+python3 -m unittest discover -s tests          # 320 tests, about 45 seconds
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 309 tests cover:
+The 320 tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -366,6 +366,7 @@ The 309 tests cover:
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
+- your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
 - the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
 
 GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the site's traces match the code, and type-checks and builds the website.

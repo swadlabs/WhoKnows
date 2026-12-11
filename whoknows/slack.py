@@ -52,7 +52,9 @@ HELP = (
     "*Give them something to know:* `/whoknows connect owner/repo` (a public GitHub repo)\n"
     "*Tell your own agent what you own:* `/whoknows notes I own billing and refunds`\n"
     "*Ask before quoting you:* `/whoknows ask first`, or `/whoknows share` to let it quote you on its own\n"
-    "*What's waiting on you:* `/whoknows requests`"
+    "*What's waiting on you:* `/whoknows requests`\n"
+    "*Your account:* `/whoknows link` joins it to your WhoKnows web account, `/whoknows unlink` splits them, "
+    "`/whoknows delete my account` deletes it"
 )
 CHOICES = [("always", "Always allow"), ("once", "Allow once"), ("deny", "Deny")]
 
@@ -277,6 +279,33 @@ class Slack:
                 self.accounts.set_sharing(team_id, me["id"], mode)
                 return say("Your agent quotes your commits and notes on its own." if mode == "share" else
                            "Your agent asks you first. Requests come here as DMs, with Always allow, Allow once and Deny.")
+            if word == "link":
+                if not self.app.app_url:
+                    return say("Linking to a web account isn't set up on this server yet.")
+                token = self.app.links.make("slack-link", me["id"], seconds=15 * 60)
+                return say(f"<{self.app.app_url}?link_slack={urllib.parse.quote(token)}|Open WhoKnows to link your "
+                           "Slack account> to the account you sign in with on the web. Only you can see this link, "
+                           "and it works for 15 minutes.")
+            if word == "unlink":
+                mine = self.accounts.user(me["id"])
+                if not any(i["provider"] in self.accounts.WEB_SIGN_INS for i in mine["identities"]):
+                    return say("Your Slack account isn't linked to a web account. `/whoknows delete my account` "
+                               "deletes everything WhoKnows keeps about you.")
+                self.accounts.unlink(me["id"], "slack")
+                return say("Unlinked. Your web account keeps its teams. If you use /whoknows here again, "
+                           "it starts a new account for this workspace.")
+            if text.lower() in ("delete my account", "delete account"):
+                return {"response_type": "ephemeral", "text": "Delete your WhoKnows account?", "blocks": [
+                    {"type": "section", "text": {"type": "mrkdwn", "text":
+                     "This deletes your WhoKnows account: your notes, sharing rules and requests, and your place on "
+                     "every team. A team only you were on is deleted too. Repos you connected stay with your team."}},
+                    {"type": "actions", "elements": [{
+                        "type": "button", "action_id": "delete_account", "style": "danger",
+                        "text": {"type": "plain_text", "text": "Delete my account"},
+                        "confirm": {"title": {"type": "plain_text", "text": "Delete your account?"},
+                                    "text": {"type": "plain_text", "text": "It can't be undone."},
+                                    "confirm": {"type": "plain_text", "text": "Delete"},
+                                    "deny": {"type": "plain_text", "text": "Keep it"}, "style": "danger"}}]}]}
             if word == "requests":
                 waiting = self.accounts.requests(team_id, me["id"])["for_you"]
                 if not waiting:
@@ -376,6 +405,11 @@ class Slack:
                 elif aid == "forget_always":
                     self.accounts.forget_always(ws["team_id"], me["id"], value)
                     self.home(ws, me)
+                elif aid == "delete_account":
+                    self.accounts.delete_user(me["id"])
+                    self._respond(payload.get("response_url", ""), {"replace_original": True, "text":
+                                  "Deleted. Everything WhoKnows kept about you is gone. Using /whoknows again starts "
+                                  "a new account."})
                 elif aid == "delete_team":
                     self.app.forget_team(ws["team_id"])
                     self.accounts.delete_team(ws["team_id"], me["id"])
