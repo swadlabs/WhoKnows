@@ -2,14 +2,14 @@
 
 ## Problem
 
-On a team of ten or more, the expensive question is not the hard one. It's "who knows about X?" It goes to a group chat that buzzes everyone, often at night, or to a best guess who passes it on. Meanwhile the answer is often already written down in someone's notes, and a teammate's file needs a two-line fix its owner would approve in a second.
+On a team of ten or more, the expensive question is not the hard one. It's "who knows about X?" It goes to a group chat that buzzes everyone, often mid-meeting or late, or to a best guess who passes it on. Meanwhile the answer is often already written down in someone's notes, and a teammate's file needs a two-line fix its owner would approve in a second.
 
 ## Goals
 
 1. Find the person who knows, without asking a human.
 2. Answer from what people already wrote down, quoting it, without exposing anything they didn't mean to share.
 3. Change a teammate's file only with their approval, and show the change only to the people it affects.
-4. Never wake anyone. Questions wait for a decent hour; news waits for a morning summary.
+4. Never interrupt anyone. Questions wait until they're free; news waits for one summary when they're back.
 
 Non-goals: a shared index of everyone's files, a chat replacement, agents that act on their own judgment where a person should decide.
 
@@ -27,7 +27,7 @@ person <-> their agent <-> gate <-> network <-> gate <-> teammate's agent <-> te
 | Policy | `policy.py` | Three tiers per file: share, ask first, never. Secrets, keys and `personal/` are always never, whatever the rules say. |
 | Gate | `gate.py` | Re-reads every outgoing file from disk, re-applies the owner's rules, checks every quote is really in the file, and scans all text for things that look like keys. It doesn't trust the agent. |
 | Search | `search.py` | Finds the paragraph in a person's own shareable files that best matches a question and returns it word for word, so the gate can verify it. |
-| Agent | `agent.py` | Answers other agents, asks its person before anything that changes files or spends time, holds questions while its person sleeps. |
+| Agent | `agent.py` | Answers other agents, asks its person before anything that changes files or spends time, holds questions while its person is busy or away. |
 | Network | `network.py` | Delivery, the clock, the trace, and an on-demand team check (duplicates, orphans, bus factor). |
 
 ## Protocol
@@ -43,7 +43,7 @@ All messages are small JSON bodies. The main ones:
 
 ## Trust that grows
 
-Agents earn autonomy the way people do. After an owner approves a small, clean change from a teammate, the agent offers a rule: let that teammate's changes of five lines or fewer, with no red flags, in that folder, go through without asking, as long as they can't change how code runs (docs, comments, docstrings; Python is compared by its syntax tree). Each one still sends a commit and asks "keep it?" with undo one tap away. Anything an agent does unasked while its person sleeps goes on a receipt they see when they wake, with a one-tap way to tighten the rules.
+Agents earn autonomy the way people do. After an owner approves a small, clean change from a teammate, the agent offers a rule: let that teammate's changes of five lines or fewer, with no red flags, in that folder, go through without asking, as long as they can't change how code runs (docs, comments, docstrings; Python is compared by its syntax tree). Each one still sends a commit and asks "keep it?" with undo one tap away. Anything an agent does unasked while its person is away goes on a receipt they see when they're back, with a one-tap way to tighten the rules.
 
 ## Threat model
 
@@ -77,7 +77,7 @@ It doesn't guarantee:
 
 ## Evidence
 
-`python3 -m whoknows.bench` generates five teams of 30 with a plan, a git history and notes, asks a week of questions, and runs the real agents against two baselines. People notified per question: 29 in a group chat, 5.3 messaging your best guess, 1.2 with WhoKnows. Notifications reaching someone asleep per week: 678, 117, and 12, all 12 from the times WhoKnows fell back to the group chat. 154 tests run on Python 3.11, 3.13 and 3.14 in CI, and the website's engine is checked under Pyodide. `python3 -m whoknows.repo` runs the same agents on any real git repo, one per contributor, built from their own commits.
+`python3 -m whoknows.bench` generates five teams of 30 with a plan, a git history and notes, asks a week of questions, and runs the real agents against two baselines. People notified per question: 29 in a group chat, 5.3 messaging your best guess, 1.2 with WhoKnows. Notifications reaching someone busy or asleep per week: 678, 117, and 12, all 12 from the times WhoKnows fell back to the group chat. 154 tests run on Python 3.11, 3.13 and 3.14 in CI, and the website's engine is checked under Pyodide. `python3 -m whoknows.repo` runs the same agents on any real git repo, one per contributor, built from their own commits.
 
 ## Limits
 

@@ -3,11 +3,13 @@
 import { useEffect, useRef } from "react";
 import { registerWindow, type FieldHandle, type Mood } from "@/lib/field";
 
-export type MoodName = "hero" | "night" | "glow";
+export type MoodName = "hero" | "night" | "day" | "glow";
 
 const MOODS: Record<MoodName, Mood> = {
   hero: { day: 1, pull: 1 },
   night: { day: 0, flat: 520 },
+  // The story's working day: the field, washed most of the way to paper. It warms up when Omar's back (Mission.tsx).
+  day: { day: 1, paper: 0.84, grain: 0 },
   glow: { day: 1, paper: 0.84, grain: 0, tint: 1 },
 };
 

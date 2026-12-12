@@ -81,7 +81,7 @@ def show(trace, quiet=False, out=sys.stdout) -> None:
                                   or "none"), file=out)
     print("== What never did", file=out)
     print("   " + ", ".join(f"{who(f['person'])}'s {f['path']}" for f in summary["never_left"]), file=out)
-    print(f"   Blocked at a gate: {len(summary['blocked'])}. People woken up: {summary['woken_up']}.", file=out)
+    print(f"   Blocked at a gate: {len(summary['blocked'])}. People interrupted: {summary['woken_up']}.", file=out)
 
 
 def main(argv=None) -> int:

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef } from "react";
-import { Moon } from "lucide-react";
+import { BellOff } from "lucide-react";
 import { gsap, reduced } from "@/lib/motion";
 import type { NightState } from "@/lib/night";
 import type { Person } from "@/lib/types";
@@ -129,7 +129,7 @@ export default function Network({
               {!awake && (
                 <g transform="translate(11 -21)" className={s.nodeMoon}>
                   <circle r="8" />
-                  <Moon x={-5} y={-5} width={10} height={10} strokeWidth={2} />
+                  <BellOff x={-5} y={-5} width={10} height={10} strokeWidth={2} />
                 </g>
               )}
             </g>
