@@ -49,7 +49,7 @@ SCOPES = "commands,chat:write,im:write,users:read,users:read.email"
 MAX_AGE = 5 * 60  # how old a signed request from Slack may be
 HELP = (
     "*Ask your team's agents:* `/whoknows who knows the upload retry?`\n"
-    "*Give them something to know:* `/whoknows connect owner/repo` (a public GitHub repo)\n"
+    "*Give them something to know:* `/whoknows connect owner/repo`. Private repos: `/whoknows github` first (owners)\n"
     "*Tell your own agent what you own:* `/whoknows notes I own billing and refunds`\n"
     "*Ask before quoting you:* `/whoknows ask first`, or `/whoknows share` to let it quote you on its own\n"
     "*What's waiting on you:* `/whoknows requests`\n"
@@ -260,7 +260,7 @@ class Slack:
                 if wait := self.app.limits.wait("connect", me["id"]):
                     return say(f"That's a lot at once. Try again in {max(1, wait // 60)} minutes.")
                 if word == "connect":
-                    c = self.accounts.connect(team_id, me["id"], "github", rest)
+                    c = self.app.connect_repo(team_id, me["id"], rest)
                     return say(f"Connected *{c['ref']}*. The agents learn from it the next time someone asks.")
                 ref = rest.strip().removeprefix("https://github.com/").strip("/")
                 c = next((c for c in self.accounts.connections(team_id) if c["ref"].lower() == ref.lower()), None)
@@ -283,6 +283,15 @@ class Slack:
                 self.accounts.set_sharing(team_id, me["id"], mode)
                 return say("Your agent quotes your commits and notes on its own." if mode == "share" else
                            "Your agent asks you first. Requests come here as DMs, with Always allow, Allow once and Deny.")
+            if word == "github":
+                if not self.app.gh_app.on:
+                    return say("Private repos aren't set up on this server.")
+                if self.accounts.role(team_id, me["id"]) != "owner":
+                    return say("Only the team's owners can add private repos.")
+                state = self.app.links.make(f"gh-install:{team_id}", me["id"], seconds=15 * 60)
+                return say(f"<{self.app.gh_app.install_url(state)}|Install WhoKnows on GitHub> and pick the private repos "
+                           "it may read. Only you can see this link, and it works for 15 minutes. Then "
+                           "`/whoknows connect owner/repo` connects them like any other.")
             if word == "link":
                 if not self.app.app_url:
                     return say("Linking to a web account isn't set up on this server yet.")
