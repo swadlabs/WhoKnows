@@ -134,6 +134,21 @@ def request_email(asker: str, team: str, question: str, path: str, quote: str, l
     return subject, "\n".join(lines), body
 
 
+def digest_email(items: list[tuple[dict, dict]]) -> tuple[str, str, str]:
+    """(subject, text, html) for the requests that came in while someone was busy: one email for all of them.
+    items are (request, its links)."""
+    n = len(items)
+    subject = f"{n} request{'s' if n != 1 else ''} waited for you"
+    parts = [request_email(r["asker_name"], r["team_name"], r["question"], r["path"], r["quote"], links)
+             for r, links in items]
+    text = f"While you were busy, {n} request{'s' if n != 1 else ''} came in. Nothing was shared.\n\n" + \
+        "\n\n---\n\n".join(p[1] for p in parts)
+    body = (f'<p style="max-width:560px;padding:24px 24px 0;font:16px/1.5 system-ui,sans-serif;color:#0f0f0f">'
+            f"While you were busy, {n} request{'s' if n != 1 else ''} came in. Nothing was shared.</p>"
+            + '<hr style="border:0;border-top:1px solid #d9d7d1;margin:8px 24px">'.join(p[2] for p in parts))
+    return subject, text, body
+
+
 def page(title: str, message: str, form: str = "") -> str:
     """The small page an answer link opens: one message, and a button when there's something to confirm."""
     e = html.escape
