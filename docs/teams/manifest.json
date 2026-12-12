@@ -1,0 +1,88 @@
+{
+  "$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "TEAMS_APP_ID",
+  "developer": {
+    "name": "WhoKnows",
+    "websiteUrl": "https://swadlabs.github.io/WhoKnows/next/",
+    "privacyUrl": "https://swadlabs.github.io/WhoKnows/next/privacy/",
+    "termsOfUseUrl": "https://swadlabs.github.io/WhoKnows/next/terms/"
+  },
+  "name": {
+    "short": "WhoKnows",
+    "full": "WhoKnows: find who knows what on your team"
+  },
+  "description": {
+    "short": "Ask who knows something. Everyone's agent answers, and asks before quoting them.",
+    "full": "Ask who knows something, like who knows the upload retry. Every teammate's agent checks their commits and notes at once and says who knows. When an agent wants to quote someone, it asks them first, with Always allow, Allow once or Deny. Answers come to your own chat with the bot, even when you ask in a channel."
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#0F0F0F",
+  "bots": [
+    {
+      "botId": "TEAMS_APP_ID",
+      "scopes": [
+        "personal",
+        "team",
+        "groupChat"
+      ],
+      "supportsFiles": false,
+      "isNotificationOnly": false,
+      "commandLists": [
+        {
+          "scopes": [
+            "personal",
+            "team",
+            "groupChat"
+          ],
+          "commands": [
+            {
+              "title": "help",
+              "description": "What WhoKnows can do"
+            },
+            {
+              "title": "connect",
+              "description": "connect owner/repo: a public GitHub repo for the agents to know"
+            },
+            {
+              "title": "notes",
+              "description": "notes I own billing: tell your own agent what you own"
+            },
+            {
+              "title": "ask first",
+              "description": "Your agent asks you before quoting you"
+            },
+            {
+              "title": "requests",
+              "description": "What's waiting on your yes"
+            },
+            {
+              "title": "settings",
+              "description": "Your agent's settings in one card"
+            },
+            {
+              "title": "link",
+              "description": "Join this Teams account to your WhoKnows web account"
+            },
+            {
+              "title": "busy",
+              "description": "busy 2h: hold requests and get them together after"
+            },
+            {
+              "title": "delete my account",
+              "description": "Delete everything WhoKnows keeps about you"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "validDomains": [
+    "whoknows-production-7b206315.up.railway.app",
+    "swadlabs.github.io"
+  ]
+}

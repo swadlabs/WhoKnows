@@ -1064,7 +1064,7 @@ function EmailToggle() {
 
 // ----------------------------------------------------------------- your account
 
-const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack" };
+const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack", msteams: "Microsoft Teams" };
 const WEB = ["github", "google", "microsoft"];
 const CONFIRM = "delete my account";
 
@@ -1083,7 +1083,7 @@ function Account({
   onBack: () => void;
   onDeleted: () => void;
 }) {
-  const [preview, setPreview] = useState<{ name: string; workspace: string } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; workspace: string; app?: string } | null>(null);
   const [typed, setTyped] = useState("");
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
@@ -1091,7 +1091,7 @@ function Account({
 
   useEffect(() => {
     if (!linkToken) return;
-    call<{ name: string; workspace: string }>("GET", `/api/me/link?token=${encodeURIComponent(linkToken)}`)
+    call<{ name: string; workspace: string; app?: string }>("GET", `/api/me/link?token=${encodeURIComponent(linkToken)}`)
       .then(setPreview)
       .catch((e) => {
         setError(message(e));
@@ -1113,11 +1113,17 @@ function Account({
     }
   };
 
+  const app = preview?.app ?? "Slack";
+  const teams = app === "Microsoft Teams";
   const ids = me.user.identities;
   const web = ids.filter((i) => WEB.includes(i.provider)).length;
   const hasSlack = ids.some((i) => i.provider === "slack");
   const detail = (i: Identity) =>
-    i.provider === "slack" ? "Requests for you come as Slack DMs" : [i.login, i.email].filter(Boolean).join(" · ") || "Signed in";
+    i.provider === "slack"
+      ? "Requests for you come as Slack DMs"
+      : i.provider === "msteams"
+        ? "Requests for you come in Teams"
+        : [i.login, i.email].filter(Boolean).join(" · ") || "Signed in";
 
   return (
     <div className={`${s.page} ${s.narrowLeft}`}>
@@ -1135,13 +1141,17 @@ function Account({
 
       {linkToken && preview && (
         <div className={s.confirm}>
-          <span className={s.kick}>From /whoknows link</span>
+          <span className={s.kick}>{teams ? "From link in Teams" : "From /whoknows link"}</span>
           <p className={s.confirmTitle}>
-            Link the Slack account <span className={s.mark2}>{preview.name} in {preview.workspace}</span> to this account?
+            Link the {app} account{" "}
+            <span className={s.mark2}>
+              {preview.name} {teams ? "at" : "in"} {preview.workspace}
+            </span>{" "}
+            to this account?
           </p>
           <p className={s.dim}>
-            Its teams, notes and requests move here, and requests for you come as Slack DMs. Only say yes if that Slack account is yours:
-            if someone sent you this link, theirs would act as you.
+            Its teams, notes and requests move here, and requests for you come {teams ? "in Teams" : "as Slack DMs"}. Only say yes if that{" "}
+            {app} account is yours: if someone sent you this link, theirs would act as you.
           </p>
           <div className={s.row}>
             <button
@@ -1187,7 +1197,9 @@ function Account({
                         () => call("DELETE", `/api/me/identities/${i.provider}`),
                         i.provider === "slack"
                           ? "Unlinked. Your teams stay here; using /whoknows in Slack again starts a separate account."
-                          : "Unlinked.",
+                          : i.provider === "msteams"
+                            ? "Unlinked. Your teams stay here; writing to WhoKnows in Teams again starts a separate account."
+                            : "Unlinked.",
                       )
                     }
                   >
