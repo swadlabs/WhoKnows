@@ -53,6 +53,8 @@ Back in the Railway service's **Variables**:
 | `WHOKNOWS_WEB_ORIGIN` | optional: the web app's address, like `https://app.example.com`, if it's on another site (see below) |
 | `RESEND_API_KEY` | optional: emails people when a request waits on them (see below). Without it the emails go to the log |
 | `WHOKNOWS_MAIL_FROM` | optional: who the emails are from, like `WhoKnows <whoknows@yourdomain.com>` |
+| `WHOKNOWS_APP_URL` | optional: the app's page, like `https://swadlabs.github.io/WhoKnows/next/app/`, so `/whoknows link` in Slack can send people there |
+| `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | optional: the Slack app, from its Basic Information page ([docs/slack.md](slack.md)) |
 
 Railway redeploys when variables change. Never commit any of these to the repo.
 
