@@ -23,9 +23,9 @@ class RuleTests(unittest.TestCase):
         self.assertEqual((change["action"], change["person"], change["path"], change["recipe"]),
                          ("change", "omar", "charge.py", "idempotency_key"))
         time = self.parse("i need 10 min with omar before the demo")
-        self.assertEqual((time["action"], time["person"], time["minutes"], time["before"]), ("time", "omar", 10, "09:00"))
+        self.assertEqual((time["action"], time["person"], time["minutes"], time["before"]), ("time", "omar", 10, "17:00"))
         self.assertEqual(self.parse("i'm doing the readme tonight")["part"], "readme")
-        self.assertEqual(self.parse("skip to 7:00"), {"action": "clock", "before": "07:00"})
+        self.assertEqual(self.parse("skip to 3:00"), {"action": "clock", "before": "15:00"})
         self.assertEqual(self.parse("skip to 7:45 am"), {"action": "clock", "before": "07:45"})
 
     def test_questions_and_passing_them_on(self):
@@ -73,7 +73,7 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.dms(self.omar), [])  # Omar is asleep: nothing reaches him
 
         live.out.clear()
-        self.assertIsNone(live.handle(self.nina, "skip to 7:00"))
+        self.assertIsNone(live.handle(self.nina, "skip to 3:00"))
         question = next(o for o in self.dms(self.omar) if o.question)
         self.assertEqual([v for v, _ in question.options], ["approve", "decline"])
         self.assertEqual(live.answer(self.nina, question.question, "approve"), "That question is for someone else.")
@@ -92,40 +92,40 @@ class LiveTests(unittest.TestCase):
         self.assertIn("rejects it with a 409", answer)
         live.handle(self.nina, "is the 409 new this week?")
         live.handle(self.nina, "pass it on")
-        self.assertIn("who will see it around 7:00 AM", self.dms(self.nina)[-1].text)
+        self.assertIn("who will see it around 3:00 PM", self.dms(self.nina)[-1].text)
         self.assertEqual(self.dms(self.omar), [])  # asleep: it waits for his morning summary
 
     def test_a_quiet_night_starts_over_for_the_next_visitor(self):
         live, t0 = self.live, time.time() + 5
-        live.handle(self.nina, "skip to 7:00", now=t0)
-        self.assertEqual(clock.fmt(live.net.t), "7:00 AM")
+        live.handle(self.nina, "skip to 3:00", now=t0)
+        self.assertEqual(clock.fmt(live.net.t), "3:00 PM")
         reply = live.handle("user-c", "seat priya", now=t0 + Live.QUIET + 1)
-        self.assertIn("started over at 1:07 AM", reply)
+        self.assertIn("started over at 9:07 AM", reply)
         self.assertIn("You're Priya", reply)
-        self.assertEqual(clock.fmt(live.net.t), "1:07 AM")
+        self.assertEqual(clock.fmt(live.net.t), "9:07 AM")
         self.assertNotIn("nina", live.seats)
 
     def test_reset_waits_while_someone_else_is_playing(self):
         live, t0 = self.live, time.time() + 5
         live.handle(self.omar, "status", now=t0)
         self.assertIn("Someone else is playing", live.handle(self.nina, "reset", now=t0 + 100))
-        self.assertIn("Started the night over", live.handle(self.nina, "reset", now=t0 + Live.BUSY + 101))
+        self.assertIn("Started the day over", live.handle(self.nina, "reset", now=t0 + Live.BUSY + 101))
 
     def test_people_without_a_seat_are_asked_to_take_one(self):
         self.assertIn("Take a seat first", self.live.handle("user-c", "who knows the payments code?"))
         self.assertIn("Someone already has Nina", self.live.handle("user-c", "seat nina"))
 
     def test_skipping_ahead_reads_in_order(self):
-        # The new time used to arrive first, followed by "It's 2:00 AM ... Nina is asleep now".
-        self.assertIsNone(self.live.handle(self.nina, "skip to 7:00"))
+        # The new time used to arrive first, followed by "It's 10:00 AM ... Nina is in a design review now".
+        self.assertIsNone(self.live.handle(self.nina, "skip to 3:00"))
         texts = [o.text for o in self.dms(self.nina)]
-        self.assertIn("2:00 AM in the demo and Nina is asleep now", texts[0])
-        self.assertEqual(texts[-1], "It's now 7:00 AM in the demo.")
-        self.assertIn("Demo time only moves forward", self.live.handle(self.nina, "skip to 6:00"))
+        self.assertIn("10:00 AM in the demo and Nina is in a design review now", texts[0])
+        self.assertEqual(texts[-1], "It's now 3:00 PM in the demo.")
+        self.assertIn("Demo time only moves forward", self.live.handle(self.nina, "skip to 10:00"))
 
 
 class NinaAndTheoTests(unittest.TestCase):
-    """The two seats awake together at 1:07 AM, so both people answer live."""
+    """The two seats awake together at 9:07 AM, so both people answer live."""
 
     def setUp(self):
         self.live = Live()
