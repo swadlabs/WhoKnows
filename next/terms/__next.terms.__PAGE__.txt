@@ -1,0 +1,44 @@
+1:"$Sreact.fragment"
+2:"/WhoKnows/next/_next/static/chunks/3qfy96eoyh-ek.js"
+3:I[39756,["$2"],"default"]
+4:I[37457,["$2"],"default"]
+1c:"ViewportBoundary"
+1d:I[97367,["$2"],"$1c"]
+1e:"MetadataBoundary"
+1f:I[97367,["$2"],"$1e"]
+20:"$Sreact.suspense"
+21:I[27201,["$2"],"IconMark"]
+:HL["/WhoKnows/next/_next/static/chunks/1duhvo71bjxvn.css","style"]
+6:X
+9:X
+9:C
+a:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","main",null,{"className":"VTbb1a_page","children":[["$","a",null,{"className":"VTbb1a_mark","href":"/WhoKnows/next/","children":["whoknows",["$","span",null,{"children":"."}]]}],["$","h1",null,{"className":"VTbb1a_title","children":"Terms"}],["$","p",null,{"className":"VTbb1a_date","children":["Draft · ","Last updated ","[DATE]"]}],["$","p",null,{"className":"VTbb1a_lede","children":"These terms are for using WhoKnows as we host it: the app, the API, the Slack and Microsoft Teams apps, and the MCP server. By signing in or adding one of those apps, you agree to them. The code itself is open source under the MIT license, which covers running it yourself."}],["$","h2",null,{"children":"Who you're agreeing with"}],["$","p",null,{"children":["Aadharsh Arunn and Swayam Vinod Sugandhi",", reachable at ","[CONTACT EMAIL]","."]}],["$","h2",null,{"children":"Using it"}],["$","ul",null,{"children":[["$","li",null,{"children":["You need to be at least ","[13 or 16]",", and to sign up with your own accounts."]}],["$","li",null,{"children":"Keep your sign-ins safe. What's done from your account is on you."}],["$","li",null,{"children":"If you add the Slack app to a workspace, or the Teams app for your organization, you need to be allowed to do that there."}],["$","li",null,{"children":"WhoKnows is free while it's in beta. If that changes, we'll tell you first, and nothing you already have will be charged for without your say."}]]}],["$","h2",null,{"children":"Your content"}],["$","p",null,{"children":["What you and your team put in, like notes and connected repos, stays yours. You let us store and process it only to run WhoKnows for your team, as the"," ",["$","a",null,{"className":"link","href":"/WhoKnows/next/privacy/","children":"privacy page"}]," ","describes. Connect only repos you're allowed to use this way."]}],["$","h2",null,{"children":"Don't"}],["$","ul",null,{"children":[["$","li",null,{"children":"use WhoKnows to collect people's emails or details, to spam anyone, or to sell what you find"}],"$Lb","$Lc"]}],"$Ld","$Le","$Lf","$L10","$L11","$L12","$L13","$L14","$L15","$L16","$L17","$L18"]}],["$L19"],"$L1a"]}],"p":"$@1b","v":null,"s":"$6"}}]]
+7:[["children",{"s":"terms","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}]}]]}],"p":"$@8","v":"$9","s":"$6"},"c":"$Qa"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/WhoKnows/next/_next/static/chunks/1duhvo71bjxvn.css","precedence":"next"}],["$","script","script-0",{"src":"/WhoKnows/next/_next/static/chunks/3qfy96eoyh-ek.js","async":true}]],["$","html",null,{"lang":"en","className":"FK3xIa_variable uaV54a_variable NurD8a_variable WOw0Fq_variable bVJK4a_variable","suppressHydrationWarning":true,"children":[["$","head",null,{"children":["$","script",null,{"dangerouslySetInnerHTML":{"__html":"document.documentElement.classList.add('js');try{if(!sessionStorage.getItem('wk-seen')&&!location.hash&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('preloading')}catch(e){}"}}]}],["$","body",null,{"children":["$","$L3",null,{"parallelRouterKey":"children","template":["$","$L4",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}]]}]]}],"p":"$@5","v":null,"s":"$6"},"c":"$Q7"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1d",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}],["$","meta","2",{"name":"theme-color","content":"#f2f1ed"}]]}],["$","$L1f",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$20",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Terms: WhoKnows"}],["$","meta","1",{"name":"description","content":"The terms for using WhoKnows as we host it: the app, the API, the Slack and Microsoft Teams apps, and the MCP server."}],["$","meta","2",{"name":"author","content":"Aadharsh Arunn"}],["$","meta","3",{"name":"author","content":"Swayam Vinod Sugandhi"}],["$","meta","4",{"name":"creator","content":"Aadharsh Arunn"}],["$","meta","5",{"property":"og:title","content":"WhoKnows"}],["$","meta","6",{"property":"og:description","content":"Your agent asks your team's agents, so you don't have to. Play the demo: the real engine runs in your browser."}],["$","meta","7",{"property":"og:url","content":"https://swadlabs.github.io/WhoKnows/next/"}],["$","meta","8",{"property":"og:type","content":"website"}],["$","meta","9",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","10",{"name":"twitter:title","content":"WhoKnows"}],["$","meta","11",{"name":"twitter:description","content":"Who wrote this? Your agent asks your team's agents."}],["$","link","12",{"rel":"icon","href":"/WhoKnows/next/icon.svg?icon.34f6s86h4f7m8.svg","sizes":"any","type":"image/svg+xml"}],["$","$L21","13",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@22","v":null,"s":"$6"}},"a":"$@23","u":"$@24","b":"GQZ2jGNPN9xir1WSU33c-"}
+25:I[97367,["$2"],"OutletBoundary"]
+:HL["/WhoKnows/next/_next/static/chunks/0nzpjgajaogpm.css","style"]
+b:["$","li",null,{"children":"try to see another team's data, get around someone's sharing rules, or break or overload the service"}]
+c:["$","li",null,{"children":"use it for anything illegal, or in a way that breaks GitHub's, Slack's or Microsoft's own terms"}]
+d:["$","p",null,{"children":"We may suspend an account or team that does, and we'll say why when we can."}]
+e:["$","h2",null,{"children":"No promises"}]
+f:["$","p",null,{"children":"WhoKnows is a young, free service, given as it is. Its answers come from commit history and notes, so they can be wrong, old or missing. Check before relying on them for anything important. We don't promise it'll always be up, or that it fits any purpose."}]
+10:["$","h2",null,{"children":"Liability"}]
+11:["$","p",null,{"children":["As far as the law allows, we aren't liable for indirect or follow-on losses from using WhoKnows, and our total liability is limited to"," ","[AMOUNT]","."]}]
+12:["$","h2",null,{"children":"Leaving"}]
+13:["$","p",null,{"children":["You can stop any time: delete your account under Your account in the app, with ",["$","code",null,{"children":"/whoknows delete my account"}]," in Slack, or by telling the Teams app ",["$","code",null,{"children":"delete my account"}],". We can end the service with ","[30]"," days' notice, and you'll be able to delete your data before then."]}]
+14:["$","h2",null,{"children":"Changes"}]
+15:["$","p",null,{"children":"If we change these terms in a way that matters, we'll tell you in the app before it takes effect. Using WhoKnows after that means you accept the new terms."}]
+16:["$","h2",null,{"children":"Law"}]
+17:["$","p",null,{"children":["These terms follow the laws of ","[Arizona, USA]",", except where the law where you live says otherwise."]}]
+18:["$","p",null,{"className":"VTbb1a_back","children":["$","a",null,{"className":"link","href":"/WhoKnows/next/","children":"Back to WhoKnows"}]}]
+19:["$","link","0",{"rel":"stylesheet","href":"/WhoKnows/next/_next/static/chunks/0nzpjgajaogpm.css","precedence":"next"}]
+1a:["$","$L25",null,{"children":["$","$20",null,{"name":"Next.MetadataOutlet","children":"$@26"}]}]
+6:300
+26:null
+24:true
+6:C
+23:0
+8:"$undefined"
+5:"$undefined"
+22:"$undefined"
+1b:"$undefined"

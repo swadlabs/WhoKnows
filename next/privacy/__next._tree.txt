@@ -1,0 +1,7 @@
+:HL["/WhoKnows/next/_next/static/chunks/1duhvo71bjxvn.css","style"]
+:HL["/WhoKnows/next/_next/static/media/BebasNeue_Regular-s.p.2cmc76j2knfd_.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/WhoKnows/next/_next/static/media/Geist_Variable-s.p.3-lvbxb5nhf80.woff2","font",{"crossOrigin":"","type":"font/woff2"}]
+:HL["/WhoKnows/next/_next/static/chunks/0nzpjgajaogpm.css","style"]
+2:[["children",{"s":"__PAGE__","h":160}]]
+1:[["children",{"s":"privacy","h":96,"c":"$Q2"}]]
+0:{"b":"GQZ2jGNPN9xir1WSU33c-","t":{"t":{"s":"","h":80,"c":"$Q1"}}}
