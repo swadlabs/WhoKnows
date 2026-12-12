@@ -1,5 +1,5 @@
 .mission {
-  /* The night: this section speaks in night tokens, and in paper tokens once morning comes. */
+  /* Night tokens by default; the working day (data-phase="morning", always now) switches to paper tokens. */
   --ground: var(--night);
   --surface: var(--night-2);
   --surface-2: var(--night-3);
@@ -51,11 +51,18 @@
 .field {
   z-index: -1;
 }
-/* Without WebGL, the morning stand-in is the hero's CSS bands. */
-.mission[data-phase="morning"] .field:global(:not(html.field-live *)) {
+/* Without WebGL, the stand-in is the hero's CSS bands under the paper: mostly paper while people are busy,
+   and the colour comes up when Omar's back at 3:00 PM, like the field does. */
+.mission .field:global(:not(html.field-live *)) {
   background:
+    linear-gradient(rgb(244 243 239 / var(--wash)), rgb(244 243 239 / var(--wash))),
     radial-gradient(60% 80% at 85% 20%, var(--g-red) 0%, transparent 60%),
     linear-gradient(118deg, var(--g-blue) 0%, var(--g-green) 22%, var(--g-yellow) 42%, var(--g-orange) 60%, var(--g-red) 76%, var(--g-yellow) 100%);
+  --wash: 0.84;
+  transition: --wash 1.2s var(--ease-move) 1s;
+}
+.mission[data-day="free"] .field:global(:not(html.field-live *)) {
+  --wash: 0.45;
 }
 /* With the field live, the section's own ground steps aside so the canvas behind the page shows. */
 :global(html.field-live) .mission,

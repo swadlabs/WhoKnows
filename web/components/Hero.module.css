@@ -280,12 +280,13 @@
   }
 }
 
-/* Seam A: the night disc. Above everything in the hero, scaled from 0 by the scroll (Hero.tsx). */
+/* Seam A: the paper disc. Above everything in the hero, scaled from 0 by the scroll (Hero.tsx). It opens onto
+   the story's working day, which starts on the same paper. */
 .disc {
   position: absolute;
   z-index: 5;
   border-radius: 50%;
-  background: var(--night);
+  background: #f4f3ef;
   transform: scale(0);
   pointer-events: none;
 }
