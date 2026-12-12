@@ -63,7 +63,8 @@ HELP = (
     "**Ask before quoting you:** ask first, or share to let it quote you on its own\n\n"
     "**What's waiting on you:** requests\n\n"
     "**Busy:** busy 2h holds requests and sends them together after (busy off to stop); quiet 18:00-09:00 does it every day\n\n"
-    "**Your account:** delete my account deletes everything WhoKnows keeps about you"
+    "**Your settings in one card:** settings\n\n"
+    "**Your account:** link joins it to your WhoKnows web account, unlink splits them, delete my account deletes it"
 )
 
 
@@ -131,6 +132,37 @@ def _for_about(seconds: float) -> str:
         return f"{minutes} more minute{'s' if minutes != 1 else ''}"
     hours = round(minutes / 60)
     return f"{hours} more hours" if hours < 48 else f"{round(hours / 24)} more days"
+
+
+def settings_card(sharing: dict, notes: str, busy_text: str) -> dict:
+    """Your agent's settings, like the Slack Home tab: pressing a button changes them and redraws this card."""
+    share = sharing["default"] == "share"
+    body = [_rich(_bold("Your agent")),
+            _rich(_bold("When a teammate's agent wants to quote you")),
+            _rich("It quotes your commits and notes on its own." if share else "It asks you first, here in this chat."),
+            {"type": "ActionSet", "actions": [
+                {"type": "Action.Submit", "title": "Share on its own", "data": {"whoknows": "mode", "mode": "share"},
+                 **({"style": "positive"} if share else {})},
+                {"type": "Action.Submit", "title": "Ask me first", "data": {"whoknows": "mode", "mode": "ask"},
+                 **({} if share else {"style": "positive"})}]},
+            _rich(_bold("Busy"), separator=True),
+            _rich(busy_text),
+            {"type": "ActionSet", "actions": [
+                {"type": "Action.Submit", "title": "1 hour", "data": {"whoknows": "busy", "minutes": 60}},
+                {"type": "Action.Submit", "title": "2 hours", "data": {"whoknows": "busy", "minutes": 120}},
+                {"type": "Action.Submit", "title": "I'm free", "data": {"whoknows": "busy", "minutes": 0}}]},
+            _rich(_bold("Always allowed"), separator=True)]
+    if not sharing["always"]:
+        body.append(_rich("Nobody yet."))
+    for a in sharing["always"]:
+        body.append({"type": "ColumnSet", "columns": [
+            {"type": "Column", "width": "stretch", "items": [_rich(a["name"])]},
+            {"type": "Column", "width": "auto", "items": [{"type": "ActionSet", "actions": [
+                {"type": "Action.Submit", "title": "Remove", "data": {"whoknows": "forget", "viewer": a["id"]}}]}]}]})
+    body += [_rich(_bold("Your notes"), separator=True),
+             _rich(notes) if notes else _rich("None yet."),
+             _rich("Change them with: notes I own billing and refunds", isSubtle=True)]
+    return card(body)
 
 
 def answer_card(question: str, result: dict, now: float | None = None) -> dict:
@@ -437,6 +469,24 @@ class MicrosoftTeams:
                            "Allow once and Deny.")
             if word in ("busy", "quiet"):
                 return say(self._busy(word, rest, me, activity))
+            if word == "settings":
+                return self._reply(activity, me, attachment=self._settings(me))
+            if word == "link":
+                if not self.app.app_url:
+                    return say("Linking to a web account isn't set up on this server yet.")
+                token = self.app.links.make("teams-link", me["id"], seconds=15 * 60)
+                url = f"{self.app.app_url}?link_slack={urllib.parse.quote(token)}"
+                return self._reply(activity, me, attachment=card(
+                    [_rich(_bold("Link this Teams account to your WhoKnows web account?")),
+                     _rich("Opens WhoKnows, where you sign in and say yes. Only you can see this, and it works for 15 minutes.")],
+                    [{"type": "Action.OpenUrl", "title": "Open WhoKnows", "url": url}]))
+            if word == "unlink":
+                mine = self.accounts.user(me["id"])
+                if not any(i["provider"] in self.accounts.WEB_SIGN_INS for i in mine["identities"]):
+                    return say("Your Teams account isn't linked to a web account. **delete my account** deletes everything "
+                               "WhoKnows keeps about you.")
+                self.accounts.unlink(me["id"], "msteams")
+                return say("Unlinked. Your web account keeps its teams. If you write here again, it starts a new account.")
             if word == "requests":
                 waiting = self.accounts.requests(team_id, me["id"])["for_you"]
                 if not waiting:
@@ -474,6 +524,18 @@ class MicrosoftTeams:
         except Exception as e:  # the person still hears something, and the log says what broke
             print(f"Teams ask failed: {type(e).__name__}: {e}", file=sys.stderr)
             say("Something went wrong on our side.")
+
+    def _settings(self, me: dict) -> dict:
+        b = self.accounts.busy(me["id"])
+        if b["busy_until"]:
+            left = _for_about(b["busy_until"] - self.now())
+            busy = f"Busy for about {left}. Requests wait and come together after."
+        elif b["quiet"]:
+            busy = f"Free. Quiet hours: {b['quiet']['from']} to {b['quiet']['to']} ({b['quiet']['tz']})."
+        else:
+            busy = "Free."
+        return settings_card(self.accounts.sharing(me["team_id"], me["id"]), self.accounts.note(me["team_id"], me["id"])["text"],
+                             busy)
 
     def _busy(self, word: str, rest: str, me: dict, activity: dict) -> str:
         """busy 2h | 45m | off, and quiet 18:00-09:00 | off. Quiet hours use the time zone Teams sends."""
@@ -532,6 +594,16 @@ class MicrosoftTeams:
                     done = str(e)
                 self.app.told_answered(req["id"])
                 update(request_card(self.accounts.request(req["id"]), done))
+            elif what == "mode" and value.get("mode") in ("share", "ask"):
+                self.accounts.set_sharing(me["team_id"], me["id"], value["mode"])
+                update(self._settings(me))
+            elif what == "busy":
+                minutes = int(value.get("minutes") or 0)
+                self.accounts.set_busy(me["id"], busy_until=self.now() + minutes * 60 if minutes > 0 else None, now=self.now())
+                update(self._settings(me))
+            elif what == "forget":
+                self.accounts.forget_always(me["team_id"], me["id"], str(value.get("viewer", "")))
+                update(self._settings(me))
             elif what == "delete_account":
                 self.accounts.delete_user(me["id"])
                 update(text="Deleted. Everything WhoKnows kept about you is gone. Writing here again starts a new account.")

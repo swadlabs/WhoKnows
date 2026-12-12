@@ -321,18 +321,25 @@ class App:
             gone = self.accounts.delete_user(me["id"])
             return Reply(200, {"deleted": True, **gone}, [self._cookie(SESSION_COOKIE, "", 0)])
         if path == "/api/me/link":
-            # Someone else's link would join *their* Slack account to yours, so the app shows whose it is first.
+            # Someone else's link would join *their* Slack or Teams account to yours, so the app shows whose it is first.
             link = self.links.read(str(query.get("token") if method == "GET" else data.get("token", "")))
-            slack_user = self.accounts.user(link["u"]) if link and link["r"] == "slack-link" else None
-            where = self.accounts.slack_user_of(slack_user["id"]) if slack_user else None
+            provider = {"slack-link": "slack", "teams-link": "msteams"}.get(link["r"]) if link else None
+            chat_user = self.accounts.user(link["u"]) if provider else None
+            if provider == "slack":
+                where = self.accounts.slack_user_of(chat_user["id"]) if chat_user else None
+                ws = self.accounts.slack_workspace(where[0]) if where else None
+                place = ws["name"] if ws else "Slack"
+            else:
+                where = self.accounts.ms_person(chat_user["id"]) if chat_user else None
+                org = self.accounts.ms_tenant(where["tenant_id"]) if where else None
+                place = org["name"] if org else "Teams"
             if not where:
-                return _error(400, "That link ran out. Type /whoknows link in Slack for a new one.")
+                return _error(400, "That link ran out. Ask for a new one with link in Slack or Teams.")
             if method == "GET":
-                ws = self.accounts.slack_workspace(where[0])
-                return _json(200, {"name": slack_user["name"], "workspace": ws["name"] if ws else "Slack"})
+                return _json(200, {"name": chat_user["name"], "workspace": place, "app": self.accounts.CHATS[provider]})
             if method == "POST":
-                return _json(200, {"user": self.accounts.link_slack(slack_user["id"], me["id"])})
-        m = re.fullmatch(r"/api/me/identities/(slack|github|google|microsoft)", path)
+                return _json(200, {"user": self.accounts.link_chat(chat_user["id"], me["id"], provider)})
+        m = re.fullmatch(r"/api/me/identities/(slack|msteams|github|google|microsoft)", path)
         if m and method == "DELETE":
             return _json(200, {"user": self.accounts.unlink(me["id"], m.group(1))})
         if path == "/api/me/busy" and method == "GET":

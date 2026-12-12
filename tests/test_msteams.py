@@ -256,6 +256,38 @@ class TeamsTests(unittest.TestCase):
         self.send(activity("29:maya", kind="installationUpdate", action="remove"))
         self.assertIsNone(self.accounts.ms_person(maya["id"])["conversation_id"])
 
+    def test_settings_card_changes_in_place(self):
+        self.ready()
+        self.assertIn("It asks you first", self.say("29:maya", "settings"))
+        self.send(activity("29:maya", value={"whoknows": "mode", "mode": "share"}, replyToId="act3"))
+        self.assertIn("It quotes your commits and notes on its own", text_of(self.ms.updated[-1]))
+        self.send(activity("29:maya", value={"whoknows": "busy", "minutes": 60}, replyToId="act3"))
+        self.assertIn("Busy for about 60 more minutes", text_of(self.ms.updated[-1]))
+        maya = self.accounts.user_by_identity("msteams", f"{TENANT}:aad-maya")
+        self.send(activity("29:sam", conv="a:dm-29:sam", value={"whoknows": "mode", "mode": "ask"}, replyToId="act3"))
+        team = self.accounts.ms_tenant(TENANT)["team_id"]
+        self.assertEqual(self.accounts.sharing(team, maya["id"])["default"], "share")  # a press only ever changes your own
+
+    def test_link_to_a_web_account_shows_whose_first_then_unlink(self):
+        from test_api import Browser
+        self.app.app_url = "https://app.example/app/"
+        self.ready()
+        self.say("29:maya", "link")
+        url = self.ms.to("a:dm-29:maya")[-1]["attachments"][0]["content"]["actions"][0]["url"]
+        self.assertTrue(url.startswith("https://app.example/app/?link_slack="))
+        token = urllib.parse.unquote(url.split("=", 1)[1])
+        web = Browser(self.app)
+        web.sign_in("github")
+        preview = web.go("GET", f"/api/me/link?token={urllib.parse.quote(token)}").body
+        self.assertEqual(preview, {"name": "Maya Chen", "workspace": "Teams", "app": "Microsoft Teams"})
+        user = web.go("POST", "/api/me/link", {"token": token}).body["user"]
+        self.assertEqual(sorted(i["provider"] for i in user["identities"]), ["github", "msteams"])
+        team = self.accounts.ms_tenant(TENANT)["team_id"]
+        self.assertEqual(self.accounts.role(team, user["id"]), "owner")
+        self.assertIsNotNone(self.accounts.ms_person(user["id"]))  # requests still reach her in Teams
+        self.assertIn("Unlinked", self.say("29:maya", "unlink"))
+        self.assertIsNone(self.accounts.ms_person(user["id"]))
+
     def test_secrets_only_go_where_they_belong(self):
         self.ready()
         for method, url, auth in self.ms.calls:

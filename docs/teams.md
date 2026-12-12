@@ -12,6 +12,8 @@ channel or group chat:
 | `requests` | What's waiting on your yes. |
 | `busy 2h` / `busy off` | Holds requests for you for a while (up to two weeks), then sends them together. |
 | `quiet 18:00-09:00` / `quiet off` | The same every day, in the time zone Teams says you're in. |
+| `settings` | Your agent's settings as a card: sharing, busy, always-allowed people, notes. Its buttons change them in place. |
+| `link` / `unlink` | Joins your Teams account to the account you sign in with on the web, or splits them again. The link only you see works for 15 minutes, and the app shows whose Teams account it is before joining them. |
 | `delete my account` | Deletes everything WhoKnows keeps about you, after you press the button. |
 | `delete team data` | For the owner: deletes everything WhoKnows keeps for your organization. |
 
