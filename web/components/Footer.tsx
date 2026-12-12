@@ -1,4 +1,4 @@
-import { DOCS, PRIVACY, REPO, VIDEO } from "@/lib/links";
+import { DOCS, PRIVACY, REPO, TERMS, VIDEO } from "@/lib/links";
 import FooterMark from "./FooterMark";
 import ScrollMarquee from "./ScrollMarquee";
 import s from "./Footer.module.css";
@@ -44,6 +44,9 @@ export default function Footer() {
             </a>
             <a className="link link-bare" href={PRIVACY}>
               Privacy
+            </a>
+            <a className="link link-bare" href={TERMS}>
+              Terms
             </a>
           </div>
         </nav>
