@@ -510,7 +510,7 @@ class PersonalAgent:
         if not hits:
             self.tell("Nobody's agent knows of anyone working on that yet.")
             return []
-        lines = [f"{self.name(o)} {r['why']} ({r.get('status', 'awake')})." for o, r in hits]
+        lines = [f"{self.name(o)} {r['why']} ({r.get('status', 'free')})." for o, r in hits]
         rest = len(answers) - len(hits)
         skipped = len(everyone) - len(answers)
         self.tell(" ".join(lines) + (f" The other {rest} said no." if rest else "")
