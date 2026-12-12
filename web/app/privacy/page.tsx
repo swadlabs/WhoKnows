@@ -87,6 +87,13 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
+                <strong>When you&apos;re busy</strong>: your quiet hours and time zone, and until when you&apos;re busy, if you set them
+              </td>
+              <td>To hold requests until you&apos;re free and send them together. Teammates who ask see that you&apos;re busy and until when</td>
+              <td>Until you change them or delete your account</td>
+            </tr>
+            <tr>
+              <td>
                 <strong>Slack</strong>, if your workspace adds the app: the workspace&apos;s ID and name, its access token (encrypted), and each
                 user&apos;s Slack ID, name and profile email
               </td>
