@@ -31,6 +31,8 @@ own agent (members.py).
     GET    /api/me/link?token=...              whose Slack account a link is for, to show before linking it
     POST   /api/me/link                        {"token"}: join your Slack account to this one (from /whoknows link)
     DELETE /api/me/identities/<provider>       unlink a sign-in (slack, github, google, microsoft)
+    GET    /api/me/ai-apps                     AI apps you've let use WhoKnows (through /oauth); DELETE .../<id>
+    GET    /.well-known/oauth-*, /oauth/...    sign-in for AI apps (oauth.py); POST /mcp the MCP server (mcp.py)
     GET    /api/me/busy                        your quiet hours, and whether you're busy for a while
     POST   /api/me/busy                        {"quiet": {"from": "18:00", "to": "09:00", "tz": "..."} | null, "minutes": n}
     GET    /api/me/email                       whether you get an email when a request waits on you
@@ -107,7 +109,9 @@ from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, pa
 from .seal import Seal, SealError
 from .github_app import GitHubApp, GitHubAppError
 from .slack import Slack
+from .mcp import McpServer
 from .msteams import MicrosoftTeams
+from .oauth import OAuthError, OAuthServer, consent_page, signin_page
 from .sources import GitHub, SourceError
 
 MAX_BODY = 64 * 1024
@@ -127,6 +131,8 @@ LIMITS = {
     "join": (10, 10 * 60),         # tries at an invite code
     "share": (60, 60 * 60),        # sharing changes and answers to requests
     "mail": (20, 60 * 60),         # emails to one person about requests (more just wait in the app)
+    "register": (200, 60 * 60),    # AI apps registering themselves, all of them together
+    "oauth": (60, 10 * 60),        # sign-in tries and token requests from one AI app
 }
 
 
@@ -198,7 +204,7 @@ class App:
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
                  app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
-                 teams_env: dict | None = None, teams_fetch=None):
+                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -216,6 +222,8 @@ class App:
         self.gh_app = GitHubApp(env=gh_app_env or {}, fetch=gh_app_fetch, now=now)  # private repos; off without its keys
         self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
         self.teams = MicrosoftTeams(self, env=teams_env or {}, fetch=teams_fetch, background=background, now=lambda: self.now())
+        self.oauth = OAuthServer(self, fetch_document=oauth_fetch)
+        self.mcp = McpServer(self)
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
         self._building: dict[str, threading.Lock] = {}
@@ -261,6 +269,10 @@ class App:
         return reply
 
     def _handle(self, method: str, target: str, headers: dict, body: bytes) -> Reply:
+        path = urllib.parse.urlsplit(target).path
+        if path.startswith(("/.well-known/oauth-", "/oauth/")) or path == "/mcp":  # AI apps (oauth.py, mcp.py)
+            return self._ai_apps(method, path, dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(target).query)),
+                                 headers, body)
         if method == "OPTIONS":  # the browser asking first, before the web app sends JSON
             if not self.web or headers.get("origin") != self.web:
                 return Reply(403, None)
@@ -352,6 +364,12 @@ class App:
         m = re.fullmatch(r"/api/me/identities/(slack|msteams|github|google|microsoft)", path)
         if m and method == "DELETE":
             return _json(200, {"user": self.accounts.unlink(me["id"], m.group(1))})
+        if path == "/api/me/ai-apps" and method == "GET":  # AI apps signed in through /oauth, for Your account
+            return _json(200, {"apps": self.accounts.ai_apps(me["id"]), "mcp": self.oauth.resource})
+        m = re.fullmatch(r"/api/me/ai-apps/([0-9a-f]{24})", path)
+        if m and method == "DELETE":
+            self.accounts.disconnect_ai_app(me["id"], m.group(1))
+            return _json(200, {"apps": self.accounts.ai_apps(me["id"])})
         if path == "/api/me/busy" and method == "GET":
             return _json(200, self.accounts.busy(me["id"]))
         if path == "/api/me/busy" and method == "POST":
@@ -443,6 +461,75 @@ class App:
             except LookupError:
                 return _error(404, "Nothing here.")  # not yours to answer, or no such request
         return _error(404, "Nothing here.")
+
+    # ------------------------------------------------------------ AI apps
+
+    def _ai_apps(self, method: str, path: str, query: dict, headers: dict, body: bytes) -> Reply:
+        """OAuth for AI apps, and the MCP server those apps use with the token."""
+        if len(body) > MAX_BODY:
+            return _error(413, "That's too much to send at once.")
+        if path == "/mcp":
+            return self.mcp.handle(method, headers, body)
+        # Metadata, registering and tokens are for apps, some of which run in a browser: any site may read them.
+        anyone = [("Access-Control-Allow-Origin", "*")]
+        if method == "OPTIONS" and path != "/oauth/authorize":
+            return Reply(204, None, anyone + [("Access-Control-Allow-Methods", "GET, POST"),
+                                              ("Access-Control-Allow-Headers", "Content-Type, MCP-Protocol-Version")])
+        if path == "/.well-known/oauth-authorization-server" and method == "GET":
+            return Reply(200, self.oauth.server_metadata(), anyone)
+        if path in ("/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp") and method == "GET":
+            return Reply(200, self.oauth.resource_metadata(), anyone)
+        nostore = anyone + [("Cache-Control", "no-store")]
+        try:
+            if path == "/oauth/register" and method == "POST":
+                if self.limits.wait("register", "all"):
+                    return Reply(429, {"error": "slow_down"}, nostore)
+                data = json.loads(body or b"{}")
+                return Reply(201, self.oauth.register(data if isinstance(data, dict) else {}), nostore)
+            if path == "/oauth/token" and method == "POST":
+                form = dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace")))
+                if self.limits.wait("oauth", "token:" + form.get("client_id", "")):
+                    return Reply(429, {"error": "slow_down"}, nostore)
+                return Reply(200, self.oauth.token(form), nostore)
+        except OAuthError as e:
+            return Reply(401 if e.error == "invalid_client" else 400,
+                         {"error": e.error, "error_description": e.description}, nostore)
+        except ValueError:
+            return Reply(400, {"error": "invalid_request", "error_description": "That isn't JSON."}, nostore)
+        if path == "/oauth/authorize" and method in ("GET", "POST"):
+            return self._authorize(method, query, headers, body)
+        return _error(404, "Nothing here.")
+
+    def _authorize(self, method: str, query: dict, headers: dict, body: bytes) -> Reply:
+        """Sign in, see what the app wants, Allow or Don't allow. Nothing goes back to the app until its
+        client_id and back-address check out; after that, problems go back to it as OAuth errors."""
+        safe = [("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'"),
+                ("Referrer-Policy", "no-referrer"), ("Cache-Control", "no-store")]
+        q = query if method == "GET" else dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace")))
+        if self.limits.wait("oauth", "authorize:" + str(q.get("client_id", ""))):
+            return Reply(429, page("Slow down", "<p>Too many tries from that app. Try again in a few minutes.</p>"), safe)
+        try:
+            client, redirect = self.oauth.check(q)
+        except OAuthError as e:
+            return Reply(400, page("That app can't sign in here", f"<p>{html.escape(e.description)}</p>"), safe)
+        problem = self.oauth.problem(q)
+        if problem:
+            return Reply(302, None, [("Location", self.oauth.back(redirect, q, error=problem)), *safe])
+        me = self.accounts.session_user(self._token({"cookie": headers.get("cookie", "")}))
+        if not me:
+            here = "/oauth/authorize?" + urllib.parse.urlencode({k: v for k, v in q.items() if k not in ("choice", "consent")})
+            return Reply(200, signin_page(client["name"], self.signin.available(), here), safe)
+        fields = {k: q[k] for k in ("response_type", "client_id", "redirect_uri", "code_challenge",
+                                     "code_challenge_method", "scope", "resource", "state") if q.get(k)}
+        if method == "GET":
+            fields["consent"] = self.oauth.consent_token(fields, me["id"])
+            return Reply(200, consent_page(client, redirect, me, fields), safe)
+        if not self.oauth.consent_ok(fields, str(q.get("consent", "")), me["id"]):
+            return Reply(400, page("That didn't work", "<p>Start again from the app.</p>"), safe)
+        if q.get("choice") != "allow":
+            return Reply(302, None, [("Location", self.oauth.back(redirect, q, error="access_denied")), *safe])
+        code = self.accounts.new_code(client, me["id"], redirect, q["code_challenge"], "whoknows:ask", self.oauth.resource)
+        return Reply(302, None, [("Location", self.oauth.back(redirect, q, code=code)), *safe])
 
     # ------------------------------------------------------------ sign-in
 

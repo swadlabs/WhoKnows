@@ -1164,6 +1164,64 @@ function EmailToggle() {
   );
 }
 
+// AI apps (Claude and others) the person let use WhoKnows through MCP. Disconnecting ends their access at once.
+type AiApp = { id: string; name: string; since: number };
+
+function AiApps() {
+  const [apps, setApps] = useState<{ apps: AiApp[]; mcp: string } | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    call<{ apps: AiApp[]; mcp: string }>("GET", "/api/me/ai-apps")
+      .then(setApps)
+      .catch((e) => setError(message(e)));
+  }, []);
+
+  if (!apps) return error ? <p className={s.error}>{error}</p> : null;
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>AI apps you&apos;ve connected</h2>
+      {apps.apps.length === 0 ? (
+        <p className={s.dim}>
+          None. Add WhoKnows to an AI app with this address: <span className={`${s.mono} ${s.wrap}`}>{apps.mcp}</span>
+        </p>
+      ) : (
+        <ul className={s.list}>
+          {apps.apps.map((a) => (
+            <li key={a.id} className={s.line}>
+              <span className={s.lineMain}>
+                <span className={s.strong}>{a.name}</span>
+                <span className={s.mono}>
+                  Connected {new Date(a.since * 1000).toLocaleDateString()} · ask, see your teams and requests
+                </span>
+              </span>
+              <button
+                type="button"
+                className={s.textButton}
+                onClick={async () => {
+                  setError("");
+                  try {
+                    setApps({ ...apps, ...(await call<{ apps: AiApp[] }>("DELETE", `/api/me/ai-apps/${a.id}`)) });
+                  } catch (e) {
+                    setError(message(e));
+                  }
+                }}
+              >
+                Disconnect
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 // ----------------------------------------------------------------- your account
 
 const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack", msteams: "Microsoft Teams" };
@@ -1323,6 +1381,8 @@ function Account({
           </p>
         )}
       </section>
+
+      <AiApps />
 
       <form
         className={s.stackTight}

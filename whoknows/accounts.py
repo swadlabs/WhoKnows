@@ -17,6 +17,7 @@ Standard library only. Not part of the browser bundle (no sqlite3 there).
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import secrets
 import sqlite3
@@ -91,6 +92,16 @@ CREATE TABLE IF NOT EXISTS ms_tenants (
 CREATE TABLE IF NOT EXISTS ms_people (
     user_id TEXT PRIMARY KEY REFERENCES users(id), tenant_id TEXT NOT NULL, bf_id TEXT NOT NULL,
     service_url TEXT NOT NULL, conversation_id TEXT);
+CREATE TABLE IF NOT EXISTS oauth_clients (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_codes (
+    code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id),
+    redirect_uri TEXT NOT NULL, challenge TEXT NOT NULL, scope TEXT NOT NULL, resource TEXT NOT NULL,
+    client_name TEXT NOT NULL, expires REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL, family TEXT NOT NULL, client_id TEXT NOT NULL,
+    client_name TEXT NOT NULL, user_id TEXT NOT NULL REFERENCES users(id), scope TEXT NOT NULL,
+    resource TEXT NOT NULL, expires REAL NOT NULL, created REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS busy (
     user_id TEXT PRIMARY KEY REFERENCES users(id), quiet_from TEXT, quiet_to TEXT, tz TEXT, busy_until REAL);
 CREATE TABLE IF NOT EXISTS held_notices (
@@ -515,6 +526,83 @@ class Accounts:
         """They removed the app from their 1:1 chat: we stop messaging them there."""
         self._do("UPDATE ms_people SET conversation_id = NULL WHERE conversation_id = ?", (conversation_id,))
 
+    # -------------------------------------------------- AI apps (OAuth for MCP)
+    # Only hashes of codes and tokens are kept, like sign-ins. An access token is good for an hour and only
+    # at the resource it was issued for; a refresh token is used once, and using one twice ends the grant.
+
+    OAUTH_CODE_SECONDS = 5 * 60
+    OAUTH_ACCESS_SECONDS = 60 * 60
+    OAUTH_REFRESH_DAYS = 30
+
+    def register_client(self, name: str, redirect_uris: list[str]) -> dict:
+        client = {"id": "wkc_" + secrets.token_hex(12), "name": name, "redirect_uris": redirect_uris}
+        self._do("INSERT INTO oauth_clients (id, name, redirect_uris, created) VALUES (?, ?, ?, ?)",
+                 (client["id"], name, json.dumps(redirect_uris), time.time()))
+        return client
+
+    def oauth_client(self, client_id: str) -> dict | None:
+        row = self._one("SELECT * FROM oauth_clients WHERE id = ?", (client_id,))
+        return {"id": row["id"], "name": row["name"], "redirect_uris": json.loads(row["redirect_uris"])} if row else None
+
+    def new_code(self, client: dict, user_id: str, redirect_uri: str, challenge: str, scope: str, resource: str) -> str:
+        code = secrets.token_urlsafe(32)
+        self._do("INSERT INTO oauth_codes (code_hash, client_id, user_id, redirect_uri, challenge, scope, resource, "
+                 "client_name, expires) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 (_hash(code), client["id"], user_id, redirect_uri, challenge, scope, resource, client["name"],
+                  time.time() + self.OAUTH_CODE_SECONDS))
+        return code
+
+    def take_code(self, code: str) -> dict | None:
+        """A code works once: it's gone as soon as it's read."""
+        with self._lock:
+            row = self.db.execute("SELECT * FROM oauth_codes WHERE code_hash = ?", (_hash(code or ""),)).fetchone()
+            self.db.execute("DELETE FROM oauth_codes WHERE code_hash = ?", (_hash(code or ""),))
+            self.db.commit()
+        row = dict(row) if row else None
+        return row if row and row["expires"] > time.time() and self.user(row["user_id"]) else None
+
+    def issue_tokens(self, grant: dict, family: str | None = None) -> dict:
+        """grant: client_id, client_name, user_id, scope, resource."""
+        family = family or secrets.token_hex(12)
+        access, refresh, now = secrets.token_urlsafe(32), secrets.token_urlsafe(32), time.time()
+        for token, kind, life in ((access, "access", self.OAUTH_ACCESS_SECONDS),
+                                  (refresh, "refresh", self.OAUTH_REFRESH_DAYS * DAY)):
+            self._do("INSERT INTO oauth_tokens (token_hash, kind, family, client_id, client_name, user_id, scope, "
+                     "resource, expires, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     (_hash(token), kind, family, grant["client_id"], grant["client_name"], grant["user_id"],
+                      grant["scope"], grant["resource"], now + life, now))
+        return {"access_token": access, "token_type": "Bearer", "expires_in": self.OAUTH_ACCESS_SECONDS,
+                "refresh_token": refresh, "scope": grant["scope"]}
+
+    def refresh_tokens(self, refresh: str, client_id: str) -> dict | None:
+        """A new pair for a refresh token, which is then used up. One used twice was stolen or copied, so the
+        whole grant ends."""
+        row = self._one("SELECT * FROM oauth_tokens WHERE token_hash = ? AND kind = 'refresh'", (_hash(refresh or ""),))
+        if not row or row["client_id"] != client_id or row["expires"] < time.time():
+            return None
+        if row["used"]:
+            self._do("DELETE FROM oauth_tokens WHERE family = ?", (row["family"],))
+            return None
+        self._do("UPDATE oauth_tokens SET used = 1 WHERE token_hash = ?", (row["token_hash"],))
+        self._do("DELETE FROM oauth_tokens WHERE family = ? AND kind = 'access'", (row["family"],))
+        return self.issue_tokens(row, family=row["family"])
+
+    def token_grant(self, token: str, resource: str) -> dict | None:
+        """Who an access token acts for, if it's good and was issued for this resource. Nothing else is accepted."""
+        row = self._one("SELECT * FROM oauth_tokens WHERE token_hash = ? AND kind = 'access'", (_hash(token or ""),))
+        if not row or row["expires"] < time.time() or row["resource"] != resource:
+            return None
+        user = self.user(row["user_id"])
+        return {"user": user, "scope": row["scope"].split(), "client_name": row["client_name"]} if user else None
+
+    def ai_apps(self, user_id: str) -> list[dict]:
+        rows = self._all("SELECT family, client_name, MIN(created) AS since FROM oauth_tokens WHERE user_id = ? "
+                         "AND expires > ? GROUP BY family ORDER BY since", (user_id, time.time()))
+        return [{"id": r["family"], "name": r["client_name"], "since": r["since"]} for r in rows]
+
+    def disconnect_ai_app(self, user_id: str, family: str) -> None:
+        self._do("DELETE FROM oauth_tokens WHERE user_id = ? AND family = ?", (user_id, family))
+
     def delete_team(self, team_id: str, user_id: str) -> None:
         """Everything a team has here: members, repos, invites, notes, rules, requests, its Slack link. Owners only."""
         if self.role(team_id, user_id) != "owner":
@@ -644,7 +732,11 @@ class Accounts:
                                 ("invites", "DELETE FROM invites WHERE expires < ? OR uses_left < 1", (now,)),
                                 ("requests", "DELETE FROM requests WHERE created < ?", (now - KEEP_REQUESTS_DAYS * DAY,)),
                                 ("notices", "DELETE FROM held_notices WHERE request_id NOT IN "
-                                            "(SELECT id FROM requests WHERE status = 'pending')", ())):
+                                            "(SELECT id FROM requests WHERE status = 'pending')", ()),
+                                ("ai", "DELETE FROM oauth_tokens WHERE expires < ?", (now,)),
+                                ("codes", "DELETE FROM oauth_codes WHERE expires < ?", (now,)),
+                                ("apps", "DELETE FROM oauth_clients WHERE created < ? AND id NOT IN "
+                                         "(SELECT client_id FROM oauth_tokens)", (now - 30 * DAY,))):
             counts[name] = self._do(sql, args).rowcount
         return counts
 
@@ -678,6 +770,7 @@ class Accounts:
             self._do(sql, (user_id, user_id))
         for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_people", "user_id"),
+                              ("oauth_codes", "user_id"), ("oauth_tokens", "user_id"),
                               ("invites", "created_by"), ("identities", "user_id")):
             self._do(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
         self._do("DELETE FROM users WHERE id = ?", (user_id,))
@@ -709,7 +802,7 @@ class Accounts:
                               ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
                               ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_tenants", "installed_by"),
-                              ("ms_people", "user_id")):
+                              ("ms_people", "user_id"), ("oauth_tokens", "user_id")):
             # Where both accounts had a row (the same team, say), the web account's stays.
             self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
         self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "

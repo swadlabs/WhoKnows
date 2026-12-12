@@ -42,7 +42,7 @@ And each person decides what their agent may share:
 - **Share on its own** (the default): your agent quotes your commit messages and notes to teammates without asking you.
 - **Ask me first**: teammates still see that you know and which file you changed, but your words wait. You get a request showing exactly what would be shared, in the app and by email, with three choices: **Always allow** (that teammate, from now on), **Allow once** (just this), or **Deny**. They see the quote only after a yes.
 
-It works the same **in Slack**: `/whoknows` asks, requests come as DMs with the three buttons, and the Home tab has your settings. See [docs/slack.md](docs/slack.md). **In Microsoft Teams** you chat with the WhoKnows bot the same way, and answers always come to your own chat with it ([docs/teams.md](docs/teams.md)).
+It works the same **in Slack**: `/whoknows` asks, requests come as DMs with the three buttons, and the Home tab has your settings. See [docs/slack.md](docs/slack.md). **In Microsoft Teams** you chat with the WhoKnows bot the same way, and answers always come to your own chat with it ([docs/teams.md](docs/teams.md)). **In AI apps** like Claude, add `<API>/mcp` as a connector, sign in, and ask from there ([docs/mcp.md](docs/mcp.md)).
 
 The app is a client of the hosted API in [`whoknows/api.py`](whoknows/api.py). To run your own, see [Run it for a real team](#run-it-for-a-real-team).
 
@@ -346,12 +346,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 365 tests, about 45 seconds
+python3 -m unittest discover -s tests          # 384 tests, about 45 seconds
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 365 tests cover:
+The 384 tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -370,6 +370,7 @@ The 365 tests cover:
 - your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
 - the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
 - the Microsoft Teams app, against a stand-in for Microsoft: Bot Framework tokens (forged, expired, for another bot or another address), answers kept private, request cards, busy, and deleting
+- the MCP server and its OAuth sign-in: PKCE, exact back-addresses, consent that can't be forged or reused by someone else, one-time codes and refresh tokens, tokens that only work at /mcp, and the three tools
 - busy and quiet hours: requests held, and one digest after
 
 GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the site's traces match the code, and type-checks and builds the website.
