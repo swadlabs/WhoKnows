@@ -140,6 +140,22 @@ class GitHubApp:
                 self._tokens = {k: v for k, v in self._tokens.items() if v[1] > self.now()}
         return data["token"]
 
+    def repos_of(self, installation_id: int) -> list[str]:
+        """The repos someone gave an installation, as owner/name, so the app can offer them. The token for this
+        reads only the list (metadata) and isn't kept."""
+        if not self.on:
+            return []
+        status, data = self.fetch("POST", f"{API}/app/installations/{int(installation_id)}/access_tokens",
+                                  {**HEADERS, "Authorization": f"Bearer {self._jwt()}", "Content-Type": "application/json"},
+                                  json.dumps({"permissions": {"metadata": "read"}}).encode())
+        if status != 201 or not data.get("token"):
+            return []
+        status, listed = self.fetch("GET", f"{API}/installation/repositories?per_page=100",
+                                    {**HEADERS, "Authorization": f"Bearer {data['token']}"})
+        if status != 200:
+            return []
+        return sorted(r["full_name"] for r in listed.get("repositories", []) if r.get("full_name"))
+
     def forget(self, installation_id: int) -> None:
         with self._lock:
             self._tokens = {k: v for k, v in self._tokens.items() if k[0] != int(installation_id)}

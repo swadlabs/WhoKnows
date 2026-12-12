@@ -54,9 +54,13 @@ class FakeGitHub:
             head, body, sig = jwt.split(".")
             KEY.public_key().verify(_unb64(sig), f"{head}.{body}".encode(), padding.PKCS1v15(), hashes.SHA256())
             asked = json.loads(data)
-            if "/installations/77/" in url and asked["repositories"] == ["secret"]:
+            if "/installations/77/" in url and asked == {"permissions": {"metadata": "read"}}:
+                return 201, {"token": "ghs_list_only", "expires_at": "2099-01-01T00:00:00Z"}
+            if "/installations/77/" in url and asked.get("repositories") == ["secret"]:
                 return 201, {"token": "ghs_secret_only", "expires_at": "2099-01-01T00:00:00Z"}
             return 422, {"message": "not in this installation"}
+        if url.endswith("/installation/repositories?per_page=100") and headers["Authorization"] == "Bearer ghs_list_only":
+            return 200, {"repositories": [{"full_name": "acme/secret"}, {"full_name": "acme/infra"}]}
         return 404, {}
 
     def made(self, part):
@@ -165,3 +169,18 @@ class InstallTests(unittest.TestCase):
         self.install()
         self.accounts.delete_team(self.team, self.maya.go("GET", "/api/me").body["user"]["id"])
         self.assertEqual(self.accounts._all("SELECT * FROM gh_installations"), [])
+
+
+class PickRepoTests(InstallTests):
+    """After installing, the owner comes back to the app and picks from the repos the installation was given."""
+
+    def test_back_to_the_app_then_the_owner_picks_a_repo(self):
+        self.app.app_url = "https://app.example/app/"
+        back = self.install()
+        self.assertEqual(back.status, 302)
+        self.assertEqual(dict(back.headers)["Location"], f"https://app.example/app/?team={self.team}&tab=team&private=1")
+        repos = self.maya.go("GET", f"/api/teams/{self.team}/github/repos")
+        self.assertEqual(repos.body["repos"], ["acme/infra", "acme/secret"])
+        self.assertEqual(self.sam.go("GET", f"/api/teams/{self.team}/github/repos").status, 403)
+        self.maya.go("POST", f"/api/teams/{self.team}/connections", {"repo": "acme/secret"})
+        self.assertEqual(self.maya.go("GET", f"/api/teams/{self.team}/github/repos").body["repos"], ["acme/infra"])
