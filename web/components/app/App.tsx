@@ -542,7 +542,9 @@ function Result({ answer }: { answer: Answer }) {
         <div key={w.request} className={s.waiting}>
           <span className={s.kickPop}>Waiting on {w.person}</span>
           <p>
-            {w.person}&apos;s agent asks them before quoting their commits. Their words show up under Requests when they say yes.
+            {w.person}&apos;s agent asks them before quoting their commits.
+            {w.busy_until ? ` They're busy until ${clock(w.busy_until)}, so it reaches them then.` : ""} Their words show up under
+            Requests when they say yes.
           </p>
         </div>
       ))}
@@ -891,6 +893,7 @@ function SharingTab({ id }: { id: string }) {
         </p>
       )}
       <NotesForm id={id} />
+      <BusyForm />
       <EmailToggle />
       <fieldset className={s.fieldset}>
         <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits and notes</legend>
@@ -1003,6 +1006,113 @@ function NotesForm({ id }: { id: string }) {
   );
 }
 
+type Busy = { quiet: { from: string; to: string; tz: string } | null; busy_until: number | null };
+
+/** A time as this browser shows it: "3:12 PM". Seconds since 1970, like the API sends. */
+function clock(seconds: number) {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// Requests wait while you're busy, then come together in one message. The setting covers all your teams.
+function BusyForm() {
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [from, setFrom] = useState("18:00");
+  const [to, setTo] = useState("09:00");
+  const [error, setError] = useState("");
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+  useEffect(() => {
+    call<Busy>("GET", "/api/me/busy")
+      .then((b) => {
+        setBusy(b);
+        if (b.quiet) {
+          setFrom(b.quiet.from);
+          setTo(b.quiet.to);
+        }
+      })
+      .catch((e) => setError(message(e)));
+  }, []);
+
+  const save = async (body: object) => {
+    setError("");
+    try {
+      setBusy(await call<Busy>("POST", "/api/me/busy", body));
+      return true;
+    } catch (e) {
+      setError(message(e));
+      return false;
+    }
+  };
+  // Minutes left in today, in this browser's time, for "Rest of today".
+  const restOfDay = () => {
+    const now = new Date();
+    return Math.max(1, Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime()) / 60000));
+  };
+
+  if (!busy) return error ? <p className={s.error}>{error}</p> : null;
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>When you&apos;re busy</h2>
+      <p className={s.dim}>Requests for you wait, then come together in one message when you&apos;re free. Nothing is shared while they wait.</p>
+      {busy.busy_until ? (
+        <div className={s.line}>
+          <span className={s.strong}>Busy until {clock(busy.busy_until)}</span>
+          <button type="button" className="pill pill-ghost" onClick={() => save({ minutes: 0 })}>
+            I&apos;m free now
+          </button>
+        </div>
+      ) : (
+        <div className={s.row}>
+          {(
+            [
+              ["30 min", 30],
+              ["1 hour", 60],
+              ["2 hours", 120],
+              ["Rest of today", 0],
+            ] as [string, number][]
+          ).map(([label, minutes]) => (
+            <button key={label} type="button" className="pill pill-ghost" onClick={() => save({ minutes: minutes || restOfDay() })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className={s.check}>
+        <input
+          type="checkbox"
+          checked={!!busy.quiet}
+          onChange={(e) => {
+            const quiet = e.target.checked ? { from, to, tz } : null;
+            setBusy({ ...busy, quiet }); // flips at once; save puts back what the server says
+            save({ quiet }).then((ok) => ok || setBusy(busy));
+          }}
+        />
+        <span className={s.stackTight}>
+          <span className={s.strong}>Quiet hours, every day</span>
+          <span className={s.dim}>Hold requests during these hours ({busy.quiet?.tz ?? tz}).</span>
+        </span>
+      </label>
+      {busy.quiet && (
+        <div className={s.row}>
+          <label className={s.stackTight}>
+            <span className={s.mono}>From</span>
+            <input className={`${s.field} ${s.time}`} type="time" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={() => save({ quiet: { from, to, tz } })} />
+          </label>
+          <label className={s.stackTight}>
+            <span className={s.mono}>To</span>
+            <input className={`${s.field} ${s.time}`} type="time" value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => save({ quiet: { from, to, tz } })} />
+          </label>
+        </div>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}
+
 // One email per request waiting on you, with the three choices as links. The setting covers all your teams.
 function EmailToggle() {
   const [pref, setPref] = useState<{ requests: boolean; address: string | null } | null>(null);
@@ -1056,7 +1166,7 @@ function EmailToggle() {
 
 // ----------------------------------------------------------------- your account
 
-const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack" };
+const PROVIDERS: Record<string, string> = { github: "GitHub", google: "Google", microsoft: "Microsoft", slack: "Slack", msteams: "Microsoft Teams" };
 const WEB = ["github", "google", "microsoft"];
 const CONFIRM = "delete my account";
 
@@ -1075,7 +1185,7 @@ function Account({
   onBack: () => void;
   onDeleted: () => void;
 }) {
-  const [preview, setPreview] = useState<{ name: string; workspace: string } | null>(null);
+  const [preview, setPreview] = useState<{ name: string; workspace: string; app?: string } | null>(null);
   const [typed, setTyped] = useState("");
   const [said, setSaid] = useState("");
   const [error, setError] = useState("");
@@ -1083,7 +1193,7 @@ function Account({
 
   useEffect(() => {
     if (!linkToken) return;
-    call<{ name: string; workspace: string }>("GET", `/api/me/link?token=${encodeURIComponent(linkToken)}`)
+    call<{ name: string; workspace: string; app?: string }>("GET", `/api/me/link?token=${encodeURIComponent(linkToken)}`)
       .then(setPreview)
       .catch((e) => {
         setError(message(e));
@@ -1105,11 +1215,17 @@ function Account({
     }
   };
 
+  const app = preview?.app ?? "Slack";
+  const teams = app === "Microsoft Teams";
   const ids = me.user.identities;
   const web = ids.filter((i) => WEB.includes(i.provider)).length;
   const hasSlack = ids.some((i) => i.provider === "slack");
   const detail = (i: Identity) =>
-    i.provider === "slack" ? "Requests for you come as Slack DMs" : [i.login, i.email].filter(Boolean).join(" · ") || "Signed in";
+    i.provider === "slack"
+      ? "Requests for you come as Slack DMs"
+      : i.provider === "msteams"
+        ? "Requests for you come in Teams"
+        : [i.login, i.email].filter(Boolean).join(" · ") || "Signed in";
 
   return (
     <div className={`${s.page} ${s.narrowLeft}`}>
@@ -1127,13 +1243,17 @@ function Account({
 
       {linkToken && preview && (
         <div className={s.confirm}>
-          <span className={s.kick}>From /whoknows link</span>
+          <span className={s.kick}>{teams ? "From link in Teams" : "From /whoknows link"}</span>
           <p className={s.confirmTitle}>
-            Link the Slack account <span className={s.mark2}>{preview.name} in {preview.workspace}</span> to this account?
+            Link the {app} account{" "}
+            <span className={s.mark2}>
+              {preview.name} {teams ? "at" : "in"} {preview.workspace}
+            </span>{" "}
+            to this account?
           </p>
           <p className={s.dim}>
-            Its teams, notes and requests move here, and requests for you come as Slack DMs. Only say yes if that Slack account is yours:
-            if someone sent you this link, theirs would act as you.
+            Its teams, notes and requests move here, and requests for you come {teams ? "in Teams" : "as Slack DMs"}. Only say yes if that{" "}
+            {app} account is yours: if someone sent you this link, theirs would act as you.
           </p>
           <div className={s.row}>
             <button
@@ -1179,7 +1299,9 @@ function Account({
                         () => call("DELETE", `/api/me/identities/${i.provider}`),
                         i.provider === "slack"
                           ? "Unlinked. Your teams stay here; using /whoknows in Slack again starts a separate account."
-                          : "Unlinked.",
+                          : i.provider === "msteams"
+                            ? "Unlinked. Your teams stay here; writing to WhoKnows in Teams again starts a separate account."
+                            : "Unlinked.",
                       )
                     }
                   >

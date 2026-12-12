@@ -88,11 +88,26 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
+                <strong>When you&apos;re busy</strong>: your quiet hours and time zone, and until when you&apos;re busy, if you set them
+              </td>
+              <td>To hold requests until you&apos;re free and send them together. Teammates who ask see that you&apos;re busy and until when</td>
+              <td>Until you change them or delete your account</td>
+            </tr>
+            <tr>
+              <td>
                 <strong>Slack</strong>, if your workspace adds the app: the workspace&apos;s ID and name, its access token (encrypted), and each
                 user&apos;s Slack ID, name and profile email
               </td>
               <td>To answer /whoknows, send you requests as DMs, and find your commits by your email</td>
               <td>Until the app is uninstalled (the token) or the team or your account is deleted</td>
+            </tr>
+            <tr>
+              <td>
+                <strong>Microsoft Teams</strong>, if you use the app there: your organization&apos;s ID, and each user&apos;s Teams IDs,
+                name and email as Teams gives them to the app, plus the ID of their chat with it
+              </td>
+              <td>To answer you, send you requests in that chat, and find your commits by your email</td>
+              <td>Until you remove the app (the chat ID) or the team or your account is deleted</td>
             </tr>
             <tr>
               <td>
@@ -135,6 +150,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Slack</strong>, if your workspace adds the app.
+        </li>
+        <li>
+          <strong>Microsoft</strong> carries messages between Teams and WhoKnows, if you use the Teams app.
         </li>
         <li>
           <strong>Resend</strong> sends the emails about requests.
