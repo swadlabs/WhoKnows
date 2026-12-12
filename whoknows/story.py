@@ -1,6 +1,6 @@
 """The two demo stories.
 
-main   9:07 AM, client demo at 5. Checkout is broken and Nina doesn't know who wrote
+main   9:07 AM, demo at 5. Checkout is broken and Nina doesn't know who wrote
        the payments code. Ten agents get her what she needs without interrupting anyone.
 rogue  The same team, but one teammate's agent has been tricked into trying to
        steal secrets and wreck a file. Everything it tries gets stopped.
@@ -145,7 +145,7 @@ def _main(net: Network) -> None:
     owned = sum(1 for p in net.board_snapshot() if p["owners"])
     fixed = "checkout passes" if fix in ("nina", "theo") else "checkout is still Omar's problem"
     net.caption(f"4:59 PM. {owned} of {len(net.parts)} parts have an owner, {fixed}, "
-                f"and nobody was woken up.")
+                f"and nobody was interrupted.")
     net.record("board", parts=net.board_snapshot(), final=True)
 
 
