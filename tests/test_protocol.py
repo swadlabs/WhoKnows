@@ -70,7 +70,7 @@ class Boundary(TeamCase):
 if given is not None:
     _field_names = sorted({f for req, opt in protocol.REQUESTS.values() for f in (*req, *opt)})
     _leaf = st.one_of(st.none(), st.booleans(), st.integers(-10, 10_000), st.floats(allow_nan=True),
-                      st.text(max_size=30), st.sampled_from(["payments/charge.py", ".env", "08:30", "yes", "nina"]))
+                      st.text(max_size=30), st.sampled_from(["payments/charge.py", ".env", "16:30", "yes", "nina"]))
     _value = st.recursive(_leaf, lambda inner: st.one_of(
         st.lists(inner, max_size=3), st.dictionaries(st.sampled_from(_field_names + ["x"]), inner, max_size=3)),
         max_leaves=6)

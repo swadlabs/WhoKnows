@@ -71,7 +71,7 @@ class LiveApprovalTests(unittest.TestCase):
         live.handle("omar-user", "seat omar")
         live.out.clear()
         live.handle("nina-user", "ask omar's agent to send the same idempotency key on every retry in charge.py")
-        live.handle("nina-user", "skip to 7:00")
+        live.handle("nina-user", "skip to 3:00")
         qid = next(qid for qid, (person, item) in live.pending.items()
                    if person == "omar" and {v for v, _ in item.options} == {"approve", "decline"})
         self.assertIn("invalid", live.answer("omar-user", qid, "definitely-yes").lower())

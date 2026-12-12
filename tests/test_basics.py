@@ -116,10 +116,10 @@ class GateTests(unittest.TestCase):
 
 class ClockTests(unittest.TestCase):
     def test_format_and_windows(self):
-        self.assertEqual(clock.fmt(clock.parse("01:07")), "1:07 AM")
-        self.assertEqual(clock.fmt(clock.parse("13:30")), "1:30 PM")
-        self.assertTrue(clock.in_window(clock.parse("01:00"), "23:40", "07:00"))
-        self.assertFalse(clock.in_window(clock.parse("07:00"), "23:40", "07:00"))
+        self.assertEqual(clock.fmt(clock.parse("09:07")), "9:07 AM")
+        self.assertEqual(clock.fmt(clock.parse("21:30")), "9:30 PM")
+        self.assertTrue(clock.in_window(clock.parse("09:00"), "07:40", "15:00"))
+        self.assertFalse(clock.in_window(clock.parse("15:00"), "07:40", "15:00"))
 
 
 if __name__ == "__main__":

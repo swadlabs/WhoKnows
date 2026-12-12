@@ -7,9 +7,9 @@ from whoknows.story import build_network
 
 
 class TeamCase(unittest.TestCase):
-    """A fresh copy of the demo team for each test, starting at 1:07 AM."""
+    """A fresh copy of the demo team for each test, starting at 9:07 AM."""
 
-    start = "01:07"
+    start = "09:07"
     choices: dict = {}
 
     def setUp(self):

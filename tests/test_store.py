@@ -21,7 +21,7 @@ class CountingModel:
 
     def create(self, **kwargs):
         self.calls += 1
-        data = {"action": "time", "person": "theo", "minutes": 10, "before": "08:00"}
+        data = {"action": "time", "person": "theo", "minutes": 10, "before": "16:00"}
         return types.SimpleNamespace(content=[types.SimpleNamespace(type="text", text=json.dumps(data))])
 
 
@@ -30,7 +30,7 @@ def night(live):
     live.handle("user-b", "seat omar", now=1)
     live.handle("user-a", "who knows the payments code?", now=2)
     live.handle("user-a", CHANGE, now=3)
-    live.handle("user-a", "skip to 7:00", now=4)
+    live.handle("user-a", "skip to 3:00", now=4)
 
 
 class JournalTests(unittest.TestCase):

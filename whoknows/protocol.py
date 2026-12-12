@@ -150,7 +150,7 @@ REPLIES: dict[str, dict] = {
     "question":      {"answers": list_of(answer_quote), "mentions": list_of(mention), "handed": boolean, "eta": eta},
     "fetch":         {"shared": files, "mentions": list_of(mention)},
     "share_request": {"shared": files, "status": status, "owner": name, "eta": eta},
-    "help":          {"status": status, "eta": eta},
+    "help":          {"status": status, "eta": eta, "away": text()},
     "help_answer":   {"status": status},
     "change":        {"status": status, "id": name, "path": path, "eta": eta, "added": integer(0, 100_000),
                       "removed": integer(0, 100_000), "collides_with": names},
