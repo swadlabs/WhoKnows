@@ -530,7 +530,8 @@ class BusyTests(EmailTests):
         self.app.now = self.clock
 
     def test_busy_holds_the_email_and_the_digest_comes_after(self):
-        self.assertEqual(self.maya.go("POST", "/api/me/busy", {"minutes": 60}).body["busy_until"], self.clock.t + 3600)
+        busy = self.maya.go("POST", "/api/me/busy", {"minutes": 60}).body
+        self.assertEqual((busy["busy_until"], busy["until"]), (self.clock.t + 3600, self.clock.t + 3600))
         waiting = self.ask()["waiting"]
         self.assertEqual(waiting[0]["busy_until"], self.clock.t + 3600)  # Sam sees when she's free
         self.app.tick()
