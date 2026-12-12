@@ -44,8 +44,8 @@ function Command({ lines }: { lines: string[] }) {
 export default function GetIt() {
   const root = useRef<HTMLElement>(null);
 
-  // The hosted server sleeps when idle (Railway's free plan). Knock once as this section comes into view, so it is
-  // awake by the time someone presses Add to Slack. The answer is ignored.
+  // Knock once as this section comes into view, so the server is warm by the time someone presses Add to Slack.
+  // The answer is ignored, and nothing about the visitor is in it (the privacy page says so).
   useEffect(() => {
     if (!API || !root.current) return;
     const io = new IntersectionObserver(([e]) => {
@@ -85,7 +85,7 @@ export default function GetIt() {
                 <a className="pill pill-primary" href={SLACK_INSTALL}>
                   Add to Slack
                 </a>
-                <p className={s.small}>It runs on a free server that naps. The first answer after a quiet spell can take a few seconds.</p>
+                <p className={s.small}>It can&apos;t read your channels or messages. See what it keeps on the privacy page.</p>
               </>
             ) : (
               <>
