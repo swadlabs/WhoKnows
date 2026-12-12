@@ -55,6 +55,18 @@ export default function App() {
   const [linkToken, setLinkToken] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("ask");
   const [error, setError] = useState("");
+  const [busyUntil, setBusyUntil] = useState<number | null>(null);
+
+  // The header says when you're busy (busy for a while, or quiet hours). Your agent's busy section updates it.
+  useEffect(() => {
+    if (phase !== "in") return;
+    call<Busy>("GET", "/api/me/busy")
+      .then((b) => setBusyUntil(b.until ?? null))
+      .catch(() => {});
+    const onBusy = (e: Event) => setBusyUntil((e as CustomEvent<number | null>).detail);
+    window.addEventListener("wk-busy", onBusy);
+    return () => window.removeEventListener("wk-busy", onBusy);
+  }, [phase]);
 
   const refresh = useCallback(async () => {
     try {
@@ -166,6 +178,7 @@ export default function App() {
             <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
             {waiting > 0 && <span className={`${s.count} num`}>{waiting}</span>}
           </button>
+          {busyUntil && <span className={`${s.busyTag} num`}>Busy until {clock(busyUntil)}</span>}
           <button type="button" className={s.name} onClick={openAccount}>
             {me.user.name}
           </button>
@@ -1006,7 +1019,7 @@ function NotesForm({ id }: { id: string }) {
   );
 }
 
-type Busy = { quiet: { from: string; to: string; tz: string } | null; busy_until: number | null };
+type Busy = { quiet: { from: string; to: string; tz: string } | null; busy_until: number | null; until?: number | null };
 
 /** A time as this browser shows it: "3:12 PM". Seconds since 1970, like the API sends. */
 function clock(seconds: number) {
@@ -1036,7 +1049,9 @@ function BusyForm() {
   const save = async (body: object) => {
     setError("");
     try {
-      setBusy(await call<Busy>("POST", "/api/me/busy", body));
+      const b = await call<Busy>("POST", "/api/me/busy", body);
+      setBusy(b);
+      window.dispatchEvent(new CustomEvent("wk-busy", { detail: b.until ?? null }));
       return true;
     } catch (e) {
       setError(message(e));

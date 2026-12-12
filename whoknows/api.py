@@ -370,8 +370,8 @@ class App:
         if m and method == "DELETE":
             self.accounts.disconnect_ai_app(me["id"], m.group(1))
             return _json(200, {"apps": self.accounts.ai_apps(me["id"])})
-        if path == "/api/me/busy" and method == "GET":
-            return _json(200, self.accounts.busy(me["id"]))
+        if path == "/api/me/busy" and method == "GET":  # "until": when you're free, counting quiet hours too
+            return _json(200, {**self.accounts.busy(me["id"]), "until": self.accounts.busy_until(me["id"], self.now())})
         if path == "/api/me/busy" and method == "POST":
             # {"quiet": {"from", "to", "tz"} | null} and/or {"minutes": n} (0 for free now); what's left out stays
             quiet = data["quiet"] if "quiet" in data else "keep"
@@ -379,7 +379,8 @@ class App:
             if "minutes" in data:
                 minutes = int(data.get("minutes") or 0)
                 until = self.now() + minutes * 60 if minutes > 0 else None
-            return _json(200, self.accounts.set_busy(me["id"], quiet=quiet, busy_until=until, now=self.now()))
+            busy = self.accounts.set_busy(me["id"], quiet=quiet, busy_until=until, now=self.now())
+            return _json(200, {**busy, "until": self.accounts.busy_until(me["id"], self.now())})
         if path == "/api/me/email" and method == "GET":
             return _json(200, {"requests": self.accounts.wants_email(me["id"]), "address": self.accounts.email_of(me["id"])})
         if path == "/api/me/email" and method == "POST":
