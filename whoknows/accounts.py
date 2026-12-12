@@ -82,6 +82,12 @@ CREATE TABLE IF NOT EXISTS prefs (
 CREATE TABLE IF NOT EXISTS slack_workspaces (
     slack_team TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
     bot_token TEXT, installed_by TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS ms_tenants (
+    tenant_id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
+    installed_by TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS ms_people (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), tenant_id TEXT NOT NULL, bf_id TEXT NOT NULL,
+    service_url TEXT NOT NULL, conversation_id TEXT);
 CREATE TABLE IF NOT EXISTS busy (
     user_id TEXT PRIMARY KEY REFERENCES users(id), quiet_from TEXT, quiet_to TEXT, tz TEXT, busy_until REAL);
 CREATE TABLE IF NOT EXISTS held_notices (
@@ -476,6 +482,36 @@ class Accounts:
         team, _, user = row["subject"].partition(":")
         return team, user
 
+    # ------------------------------------------------------ Microsoft Teams
+
+    def ms_tenant(self, tenant_id: str) -> dict | None:
+        return self._one("SELECT * FROM ms_tenants WHERE tenant_id = ?", (tenant_id,))
+
+    def save_ms_tenant(self, tenant_id: str, name: str, installer_id: str) -> dict:
+        """The first person in a Microsoft 365 organization to use WhoKnows gives it a team, and owns it."""
+        known = self.ms_tenant(tenant_id)
+        if known and self.team(known["team_id"]):
+            return known
+        team = self.create_team(installer_id, name or "Teams")
+        self._do("INSERT OR REPLACE INTO ms_tenants (tenant_id, team_id, name, installed_by, created) VALUES (?, ?, ?, ?, ?)",
+                 (tenant_id, team["id"], name or "Teams", installer_id, time.time()))
+        return self.ms_tenant(tenant_id)
+
+    def ms_person(self, user_id: str) -> dict | None:
+        """Where to reach someone in Teams: their tenant, Bot Framework ID, service address and 1:1 chat."""
+        return self._one("SELECT * FROM ms_people WHERE user_id = ?", (user_id,))
+
+    def save_ms_person(self, user_id: str, tenant_id: str, bf_id: str, service_url: str,
+                       conversation_id: str | None = None) -> None:
+        known = self.ms_person(user_id)
+        conversation_id = conversation_id or (known or {}).get("conversation_id")
+        self._do("INSERT OR REPLACE INTO ms_people (user_id, tenant_id, bf_id, service_url, conversation_id) "
+                 "VALUES (?, ?, ?, ?, ?)", (user_id, tenant_id, bf_id, service_url, conversation_id))
+
+    def forget_ms_chat(self, conversation_id: str) -> None:
+        """They removed the app from their 1:1 chat: we stop messaging them there."""
+        self._do("UPDATE ms_people SET conversation_id = NULL WHERE conversation_id = ?", (conversation_id,))
+
     def delete_team(self, team_id: str, user_id: str) -> None:
         """Everything a team has here: members, repos, invites, notes, rules, requests, its Slack link. Owners only."""
         if self.role(team_id, user_id) != "owner":
@@ -483,7 +519,7 @@ class Accounts:
         self._drop_team(team_id)
 
     def _drop_team(self, team_id: str) -> None:
-        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces"):
+        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces", "ms_tenants"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
 
@@ -607,7 +643,7 @@ class Accounts:
                     "DELETE FROM requests WHERE owner_id = ? OR asker_id = ?"):
             self._do(sql, (user_id, user_id))
         for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
-                              ("busy", "user_id"), ("held_notices", "owner_id"),
+                              ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_people", "user_id"),
                               ("invites", "created_by"), ("identities", "user_id")):
             self._do(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
         self._do("DELETE FROM users WHERE id = ?", (user_id,))

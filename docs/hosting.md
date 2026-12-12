@@ -55,6 +55,7 @@ Back in the Railway service's **Variables**:
 | `WHOKNOWS_MAIL_FROM` | optional: who the emails are from, like `WhoKnows <whoknows@yourdomain.com>` |
 | `WHOKNOWS_APP_URL` | optional: the app's page, like `https://swadlabs.github.io/WhoKnows/next/app/`, so `/whoknows link` in Slack can send people there |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, `SLACK_SIGNING_SECRET` | optional: the Slack app, from its Basic Information page ([docs/slack.md](slack.md)) |
+| `TEAMS_APP_ID`, `TEAMS_APP_PASSWORD`, `TEAMS_TENANT_ID` | optional: the Microsoft Teams app, from its Azure Bot ([docs/teams.md](teams.md)) |
 
 Railway redeploys when variables change. Never commit any of these to the repo.
 
