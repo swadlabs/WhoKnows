@@ -34,7 +34,7 @@ class TwoProcessTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         root = Path(self._tmp.name)
         self.alone = build_network(scenario.build(root / "alone"))
-        self.alone.start(clock.parse("01:07"))
+        self.alone.start(clock.parse("09:07"))
 
         everyone = [p["id"] for p in scenario.PEOPLE]
         self.keys = keyring_for(everyone)
@@ -45,7 +45,7 @@ class TwoProcessTests(unittest.TestCase):
         self.mine.transport = HTTPTransport({pid: self.host_b.url for pid in self.theirs.agents}, self.keys)
         self.theirs.transport = HTTPTransport({"nina": self.host_a.url}, self.keys)
         for net in (self.mine, self.theirs):
-            net.start(clock.parse("01:07"))
+            net.start(clock.parse("09:07"))
 
     def tearDown(self):
         self.host_a.stop()
@@ -94,7 +94,7 @@ class EnvelopeTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         net = build_network(scenario.build(Path(self._tmp.name)))
-        net.start(clock.parse("01:07"))
+        net.start(clock.parse("09:07"))
         self.keys = keyring_for([p["id"] for p in scenario.PEOPLE])
         self.host = AgentHost(split(net, {"omar"}), self.keys)
 

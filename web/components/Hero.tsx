@@ -16,7 +16,7 @@ const TICKER = [
   "your files stay yours",
   "held until they're free",
   "sent only to the people it affects",
-  "lets your teammates sleep",
+  "lets your teammates focus",
   "the real engine, running in your browser",
 ];
 
