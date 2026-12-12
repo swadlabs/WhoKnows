@@ -649,26 +649,33 @@ class Accounts:
         self._do("DELETE FROM users WHERE id = ?", (user_id,))
         return {"deleted_teams": deleted, "passed_on": passed}
 
+    CHATS = {"slack": "Slack", "msteams": "Microsoft Teams"}
+
     def link_slack(self, slack_user_id: str, into_id: str) -> dict:
-        """Make someone's Slack account and their web account one: the Slack account's teams, notes, rules
-        and requests move to the web account, and the Slack account is gone."""
-        if slack_user_id == into_id:
+        return self.link_chat(slack_user_id, into_id, "slack")
+
+    def link_chat(self, chat_user_id: str, into_id: str, provider: str) -> dict:
+        """Make someone's Slack or Teams account and their web account one: its teams, notes, rules and
+        requests move to the web account, and the chat-only account is gone."""
+        if chat_user_id == into_id:
             return self.user(into_id)
+        name = self.CHATS[provider]
         mine = self.user(into_id)
-        slack = self.user(slack_user_id)
-        if not mine or not slack:
+        chat = self.user(chat_user_id)
+        if not mine or not chat:
             raise AccountError("Sign in again first.")
-        if not any(i["provider"] == "slack" for i in slack["identities"]) or \
-                any(i["provider"] in self.WEB_SIGN_INS for i in slack["identities"]):
-            raise AccountError("That Slack account is already linked to a WhoKnows account.")
-        if any(i["provider"] == "slack" for i in mine["identities"]):
-            raise AccountError("Your account already has a Slack account linked. Unlink it first.")
-        a, b = slack_user_id, into_id
+        if not any(i["provider"] == provider for i in chat["identities"]) or \
+                any(i["provider"] in self.WEB_SIGN_INS for i in chat["identities"]):
+            raise AccountError(f"That {name} account is already linked to a WhoKnows account.")
+        if any(i["provider"] == provider for i in mine["identities"]):
+            raise AccountError(f"Your account already has a {name} account linked. Unlink it first.")
+        a, b = chat_user_id, into_id
         for table, column in (("members", "user_id"), ("notes", "user_id"), ("prefs", "user_id"),
                               ("rules", "owner_id"), ("rules", "viewer"), ("requests", "owner_id"),
                               ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
                               ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by"),
-                              ("busy", "user_id"), ("held_notices", "owner_id")):
+                              ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_tenants", "installed_by"),
+                              ("ms_people", "user_id")):
             # Where both accounts had a row (the same team, say), the web account's stays.
             self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
         self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "
@@ -688,6 +695,8 @@ class Accounts:
         if provider in self.WEB_SIGN_INS and len(web) <= 1:
             raise AccountError("That's your only way to sign in. Add another first, or delete your account.")
         self._do("DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider))
+        if provider == "msteams":  # nothing goes to that Teams chat anymore
+            self._do("DELETE FROM ms_people WHERE user_id = ?", (user_id,))
         for team in self.teams_of(user_id):
             self._touch(team["id"])  # their commits may have been found by that sign-in's email
         return self.user(user_id)

@@ -154,7 +154,7 @@ class AccountRouteTests(unittest.TestCase):
         self.assertIn(APP_URL + "?link_slack=", reply)
         token = urllib.parse.unquote(reply.split("link_slack=")[1].split("|")[0])
         preview = self.maya.go("GET", f"/api/me/link?token={urllib.parse.quote(token)}").body
-        self.assertEqual(preview, {"name": "Maya Chen", "workspace": "Acme"})
+        self.assertEqual(preview, {"name": "Maya Chen", "workspace": "Acme", "app": "Slack"})
         me = self.maya.go("POST", "/api/me/link", {"token": token}).body["user"]
         self.assertEqual({i["provider"] for i in me["identities"]}, {"github", "slack"})
         self.assertEqual(self.maya.go("POST", "/api/me/link", {"token": token}).status, 400)  # used up
