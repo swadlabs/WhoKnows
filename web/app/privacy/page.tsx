@@ -111,6 +111,14 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
+                <strong>AI apps you connect</strong> (through MCP): the app&apos;s name and address, and scrambled copies of the
+                tokens it was given. Apps that register themselves: their name and the addresses they listed
+              </td>
+              <td>So the app can ask your teams&apos; agents for you, and so you can see and disconnect it</td>
+              <td>An hour for each access token, 30 days for each refresh token, or until you disconnect the app or delete your account. A registered app nobody uses is deleted after 30 days</td>
+            </tr>
+            <tr>
+              <td>
                 <strong>Sign-ins</strong>: a scrambled copy of each sign-in token
               </td>
               <td>To know it&apos;s you</td>
