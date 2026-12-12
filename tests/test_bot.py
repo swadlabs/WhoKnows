@@ -164,7 +164,7 @@ class BotTests(unittest.TestCase):
         self.dm(10, "seat nina")
         self.dm(11, "seat omar")
         self.dm(10, "ask omar's agent to send the same idempotency key on every retry in charge.py")
-        self.dm(10, "skip to 7:00")
+        self.dm(10, "skip to 3:00")
         omar = self.bot.get_user(11)
         view = next(v for _, v in omar.sent if v is not None and any(
             b.custom_id.endswith(":approve") for b in v.children))

@@ -79,7 +79,7 @@ class DemoTeamLeaks(unittest.TestCase):
     def test_normal_agent_messages_pass(self):
         for body in ({"question": "why would a retry get a 409?"}, {"part": "payments"},
                      {"path": "payments/charge.py", "intent": "send the same Idempotency-Key on every retry"},
-                     {"minutes": 10, "before": "09:00", "about": "the demo"}):
+                     {"minutes": 10, "before": "17:00", "about": "the demo"}):
             self.assertTrue(self.omar.gate.check("chat", body, "nina")[0], body)
 
 

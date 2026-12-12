@@ -40,10 +40,10 @@ class Mission(unittest.TestCase):
         self.assertEqual([c["to"] for c in commits], [["nina", "theo", "ade"], ["nina", "theo", "ade"]])
         self.assertEqual([c["card"]["by_rule"] for c in commits], [False, True])
         texts = " ".join(s.get("text", "") for s in steps if s["type"] == "phone")
-        self.assertIn("8:30 AM to 8:50 AM", texts)
+        self.assertIn("4:30 PM to 4:50 PM", texts)
         self.assertIn("same lines of payments/charge.py", texts)
         woken = [s for s in steps if s["type"] == "status" and s["state"] == "awake"
-                 and clock.parse("02:00") < s["t"] < clock.parse("06:00")]
+                 and clock.parse("10:00") < s["t"] < clock.parse("14:00")]
         self.assertEqual(woken, [])  # nobody woken in the night
 
     def test_nothing_private_on_screen(self):
@@ -145,14 +145,14 @@ class Chips(unittest.TestCase):
 class Counterfactual(unittest.TestCase):
     def test_sleep_windows(self):
         at = lambda hhmm, who="nina": counterfactual.group_chat_cost(scenario.PEOPLE, clock.parse(hhmm), who)
-        self.assertEqual(at("01:07")["woken"], ["omar", "priya", "hana", "sofia", "mateo", "zara"])
-        self.assertEqual(at("22:59", "ade")["woken"], [])
-        self.assertEqual(at("23:00", "ade")["woken"], ["priya"])  # a window includes its first minute
-        self.assertEqual(at("23:50", "ade")["woken"], ["omar", "priya"])
-        self.assertEqual(at("03:30", "ade")["woken"],
+        self.assertEqual(at("09:07")["woken"], ["omar", "priya", "hana", "sofia", "mateo", "zara"])
+        self.assertEqual(at("06:59", "ade")["woken"], [])
+        self.assertEqual(at("07:00", "ade")["woken"], ["priya"])  # a window includes its first minute
+        self.assertEqual(at("07:50", "ade")["woken"], ["omar", "priya"])
+        self.assertEqual(at("11:30", "ade")["woken"],
                          ["nina", "omar", "theo", "priya", "lucas", "hana", "sofia", "mateo", "zara"])
-        self.assertEqual(at("07:50", "ade")["woken"], ["theo", "lucas", "hana"])
-        self.assertNotIn("ade", at("03:30", "nina")["woken"])  # Ade has no sleep window
+        self.assertEqual(at("15:50", "ade")["woken"], ["theo", "lucas", "hana"])
+        self.assertNotIn("ade", at("11:30", "nina")["woken"])  # Ade has no sleep window
 
 
 class Package(unittest.TestCase):

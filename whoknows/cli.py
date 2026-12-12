@@ -32,7 +32,7 @@ def show(trace, quiet=False, out=sys.stdout) -> None:
     if first:
         awake = ", ".join(who(s["person"]) for s in first if s["state"] == "awake")
         asleep = ", ".join(who(s["person"]) for s in first if s["state"] == "asleep")
-        print(f"{first[0]['time']:>8}  Awake: {awake}. Asleep: {asleep}.", file=out)
+        print(f"{first[0]['time']:>8}  Free: {awake}. Busy: {asleep}.", file=out)
     for s in trace["steps"]:
         t = f"{s['time']:>8}  "
         kind = s["type"]
@@ -40,7 +40,7 @@ def show(trace, quiet=False, out=sys.stdout) -> None:
             print("\n" + _wrap(f"== {s['text']}", 3), file=out)
         elif kind == "status":
             if s["t"] != start:
-                print(f"{t}{who(s['person'])} is {'awake' if s['state'] == 'awake' else 'asleep'}", file=out)
+                print(f"{t}{who(s['person'])} is {'free' if s['state'] == 'awake' else 'busy'}", file=out)
         elif kind == "phone":
             if s["sender"] == "person":
                 line = f"{t}{who(s['person'])} types: {s['text']}"

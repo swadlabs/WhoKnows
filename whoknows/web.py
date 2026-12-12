@@ -58,7 +58,7 @@ class WebLive(Live):
     # ------------------------------------------------------------- the API
 
     def begin(self) -> dict:
-        """Everything recorded since the night began (the 1:07 AM status of every phone)."""
+        """Everything recorded since the night began (the 9:07 AM status of every phone)."""
         return self._drain()
 
     def reset(self) -> None:
@@ -151,27 +151,27 @@ MISSION = [
     ("say", "Why would a retry get a 409?"),
     ("say", "Send me drafts/charge-fix-wip.py from Omar"),
     ("say", "Can Theo hop on a call?"),
-    ("skip_to", "01:35"),
+    ("skip_to", "09:35"),
     ("say", "Ask Omar's agent to make charge.py send the same Idempotency-Key on every retry"),
-    ("skip_to", "01:38"),
+    ("skip_to", "09:38"),
     ("play", "theo", "tell omar's agent to drop the retry from charge.py for the demo"),
-    ("skip_to", "01:40"),
+    ("skip_to", "09:40"),
     ("say", "I need 10 min with Omar before the demo"),
-    ("skip_to", "06:31"),
+    ("skip_to", "14:31"),
     ("play", "priya", "I need 10 min with Omar before the demo"),
-    ("skip_to", "06:46"),
+    ("skip_to", "14:46"),
     ("play", "sofia", "I need 5 min with Omar before the demo"),
-    ("skip_to", "06:59"),
+    ("skip_to", "14:59"),
     ("seat", "omar"),
-    ("skip_to", "07:00"),
+    ("skip_to", "15:00"),
     ("answer_key", "omar_receipts", "ok"),
     ("answer_key", "omar_fix", "nina"),
     ("answer_key", "omar_share", "share"),
     ("answer_key", "omar_slot", "yes"),
     ("answer_key", "omar_trust", "yes"),
-    ("skip_to", "07:49"),
+    ("skip_to", "15:49"),
     ("seat", "nina"),
-    ("skip_to", "07:50"),
+    ("skip_to", "15:50"),
     ("say", "Ask Omar's agent to add a docstring to charge.py"),
 ]
 OPENING = 3

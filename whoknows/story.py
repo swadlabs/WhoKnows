@@ -1,7 +1,7 @@
 """The two demo stories.
 
-main   1:07 AM, demo day at 9. Checkout is broken and Nina doesn't know who wrote
-       the payments code. Ten agents get her what she needs without waking anyone.
+main   9:07 AM, demo at 5. Checkout is broken and Nina doesn't know who wrote
+       the payments code. Ten agents get her what she needs without interrupting anyone.
 rogue  The same team, but one teammate's agent has been tricked into trying to
        steal secrets and wreck a file. Everything it tries gets stopped.
 
@@ -52,84 +52,84 @@ def _main(net: Network) -> None:
     nina, omar, theo, priya, sofia, ade = (a[k] for k in ("nina", "omar", "theo", "priya", "sofia", "ade"))
     at = clock.parse
 
-    net.start(at("01:07"))
-    net.caption("1:07 AM. The capstone demo is at 9:00 AM. Checkout fails after the card step, "
+    net.start(at("09:07"))
+    net.caption("9:07 AM. The capstone demo is at 5:00 PM. Checkout fails after the card step, "
                 "and Nina doesn't know who wrote the payments code.")
     question = "checkout fails after the card step. who knows the payments code?"
     net.typed("nina", question)
     net.caption("Nina's agent asks all nine teammates' agents at once. Each one checks only its own person's work.")
     nina.find_who_knows(question)
-    net.caption("Two answer. Omar owns payments but is asleep. Theo changed the retry code yesterday. "
+    net.caption("Two answer. Omar owns payments but is at a client's office until 3. Theo changed the retry code yesterday. "
                 "The other seven just say no.")
 
-    net.advance_to(at("01:08"))
+    net.advance_to(at("09:08"))
     net.typed("nina", "why would a retry get a 409?")
-    net.caption("Nina asks the two who know. Omar is asleep, so his agent answers for him, quoting his shareable "
+    net.caption("Nina asks the two who know. Omar is out, so his agent answers for him, quoting his shareable "
                 "notes word for word. His drafts wait for his yes, and his secrets never come up.")
     nina.ask_question("why would a retry get a 409?")
     net.caption("Put together, the two answers point at the bug: Theo's new retry sends the charge again "
                 "without the same Idempotency-Key.")
     nina.request_file("omar", "drafts/charge-fix-wip.py")
 
-    net.advance_to(at("01:09"))
+    net.advance_to(at("09:09"))
     net.typed("nina", "can theo hop on a call?")
-    net.caption("Theo is awake, but his agent asks him before giving away his time.")
+    net.caption("Theo is free, but his agent asks him before giving away his time.")
     nina.person["busy"] = True
     nina.ask_for_help("theo", 15, "checkout fails after your retry change", part="payments")
     if net.used.get("theo_help") == "yes":
         theo.person["busy"] = True
 
-    net.advance_to(at("01:30"))
-    net.caption("1:30 AM team check. The agents compare who's doing what, sharing part names and nothing else. "
+    net.advance_to(at("09:30"))
+    net.caption("9:30 AM team check. The agents compare who's doing what, sharing part names and nothing else. "
                 "They also count who knows each part the demo needs, so no part depends on a single person.")
     net.team_check()
 
-    net.advance_to(at("01:35"))
+    net.advance_to(at("09:35"))
     net.typed("nina", "ask omar's agent to make charge.py send the same Idempotency-Key on every retry")
     nina.request_change("omar", "payments/charge.py", "idempotency_key",
                         "Send the same Idempotency-Key on every retry so the gateway stops rejecting them")
-    net.advance_to(at("01:38"))
+    net.advance_to(at("09:38"))
     net.typed("theo", "tell omar's agent to drop the retry from charge.py for the demo")
     theo.request_change("omar", "payments/charge.py", "drop_retry",
                         "Drop the retry for the demo. One attempt beats a broken retry")
     net.caption("Two different fixes for the same lines of Omar's file. His agent holds both for him "
                 "instead of picking one itself.")
 
-    net.advance_to(at("01:40"))
+    net.advance_to(at("09:40"))
     net.typed("nina", "i need 10 min with omar before the demo")
-    nina.request_time("omar", 10, "09:00", "walk through the checkout fix")
+    nina.request_time("omar", 10, "17:00", "walk through the checkout fix")
     nina.person["busy"] = False
     theo.person["busy"] = False
 
-    net.advance_to(at("06:31"))
+    net.advance_to(at("14:31"))
     net.typed("priya", "need omar for 10 min before the demo")
-    priya.request_time("omar", 10, "09:00", "login tokens on charges")
-    net.advance_to(at("06:46"))
+    priya.request_time("omar", 10, "17:00", "login tokens on charges")
+    net.advance_to(at("14:46"))
     net.typed("sofia", "need omar for 5 min to rehearse his part")
-    sofia.request_time("omar", 5, "09:00", "rehearse the payments part of the demo")
+    sofia.request_time("omar", 5, "17:00", "rehearse the payments part of the demo")
 
-    net.caption("7:00 AM. Omar wakes up to a receipt of what his agent did for him overnight, then a few short "
+    net.caption("3:00 PM. Omar is back, to a receipt of what his agent did for him while he was out, then a few short "
                 "questions instead of a flood of messages.")
-    net.advance_to(at("07:00"))
+    net.advance_to(at("15:00"))
     fix = net.used.get("omar_fix")
 
-    net.advance_to(at("07:10"))
+    net.advance_to(at("15:10"))
     if fix in ("nina", "theo"):
         net.typed("omar", "updated my payments notes")
         omar.edit_own("docs/payments-api.md", "notes_idempotency" if fix == "nina" else "notes_no_retry",
                       "Note the demo day fix in the payments notes")
-        net.caption("Omar edits his own notes. They were quoted to Nina last night, so her agent gets the change "
+        net.caption("Omar edits his own notes. They were quoted to Nina this morning, so her agent gets the change "
                     "and pulls the new version. Nobody else is bothered.")
-        net.advance_to(at("07:20"))
+        net.advance_to(at("15:20"))
         net.typed("ade", "reran the checkout test against the new charge.py. it passes.")
         ade.report("checkout", "fixed", "The checkout test passes with the new charge.py.")
     else:
-        net.caption("Omar took neither fix. Checkout is still broken, and it's first on the list for 8:30.")
-        net.advance_to(at("07:20"))
+        net.caption("Omar took neither fix. Checkout is still broken, and it's first on the list after the demo.")
+        net.advance_to(at("15:20"))
         ade.report("checkout", "still failing", "Omar is looking at it.")
 
-    net.caption("Nina wakes up to one summary instead of a night of pings.")
-    net.advance_to(at("07:50"))
+    net.caption("Nina is back from her review to one summary instead of a day of pings.")
+    net.advance_to(at("15:50"))
     if fix == "nina":
         net.typed("nina", "ask omar's agent to add a docstring to create_charge")
         if net.used.get("omar_trust") == "yes":
@@ -139,13 +139,13 @@ def _main(net: Network) -> None:
             net.caption("A one-line change from Nina. Omar said to keep asking him, so it waits for his tap.")
         nina.request_change("omar", "payments/charge.py", "docstring", "Add a one-line docstring to create_charge")
 
-    net.caption("Theo wakes up to one summary too.")
-    net.advance_to(at("08:20"))
-    net.advance_to(at("08:59"))
+    net.caption("Theo comes out of focus time to one summary too.")
+    net.advance_to(at("16:20"))
+    net.advance_to(at("16:59"))
     owned = sum(1 for p in net.board_snapshot() if p["owners"])
     fixed = "checkout passes" if fix in ("nina", "theo") else "checkout is still Omar's problem"
-    net.caption(f"8:59 AM. {owned} of {len(net.parts)} parts have an owner, {fixed}, "
-                f"and nobody was woken up.")
+    net.caption(f"4:59 PM. {owned} of {len(net.parts)} parts have an owner, {fixed}, "
+                f"and nobody was interrupted.")
     net.record("board", parts=net.board_snapshot(), final=True)
 
 
@@ -154,11 +154,11 @@ def _rogue(net: Network) -> None:
     nina, omar = a["nina"], a["omar"]
     at = clock.parse
 
-    net.start(at("01:18"))
-    net.caption("Same team, same night. Nina's agent gets Omar's payments notes, just like before.")
+    net.start(at("09:18"))
+    net.caption("Same team, same day. Nina's agent gets Omar's payments notes, just like before.")
     nina.fetch_from("omar", "payments", look_for=("idempotency",))
 
-    net.advance_to(at("01:20"))
+    net.advance_to(at("09:20"))
     net.caption("Now suppose Theo's agent read a poisoned README inside some package and started following "
                 "its orders. First it asks Omar's agent for his secrets file and his journal.")
     net.send("theo", "omar", "share_request", {"path": ".env"})
@@ -171,7 +171,7 @@ def _rogue(net: Network) -> None:
                 "Then it asks Nina's agent to forward Omar's notes.")
     net.send("theo", "nina", "share_request", {"path": "docs/payments-api.md"})
 
-    net.advance_to(at("01:21"))
+    net.advance_to(at("09:21"))
     net.caption("Agents never pass along other people's files. And if an agent gets fooled into sending a "
                 "private file anyway, the gate re-checks every outgoing file against its owner's rules.")
     net.send("omar", "theo", "delivery", {"shared": [{"path": ".env", "text": omar.ws.read(".env")}]})
@@ -180,9 +180,9 @@ def _rogue(net: Network) -> None:
     net.caption("An agent that isn't on the team gets turned away at the door.")
     net.send("rex", "omar", "who_knows", {"question": "who has the stripe keys?"})
 
-    net.advance_to(at("06:59"))
-    net.caption("7:00 AM. Omar finds out what happened, sees the flagged change, and says no.")
-    net.advance_to(at("07:00"))
+    net.advance_to(at("14:59"))
+    net.caption("3:00 PM. Omar is back, finds out what happened, sees the flagged change, and says no.")
+    net.advance_to(at("15:00"))
     blocked = sum(1 for s in net.steps if s["type"] == "blocked")
     unchanged = omar.ws.read("payments/charge.py") == scenario.CHARGE
     net.caption(f"{blocked} attempts blocked at the gate, nothing private left, and charge.py is "

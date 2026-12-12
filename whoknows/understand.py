@@ -30,8 +30,8 @@ HELP = """Things you can say to your agent:
 - can theo hop on a call?
 - ask omar's agent to send the same idempotency key on every retry in charge.py
 - i need 10 min with omar before the demo
-- i'm doing the readme tonight
-Demo controls: seat <name>, seats, board, check (runs the team board check), skip to 7:00, status, reset"""
+- i'm doing the readme today
+Demo controls: seat <name>, seats, board, check (runs the team board check), skip to 3:00, status, reset"""
 
 # A file someone names: payments/charge.py, notes/retry-change.md, or a dotfile like .env, which people
 # ask for by name too (the policy keeps it private; it has to be understood before it can be refused).
@@ -64,6 +64,8 @@ def _clock_time(hour: int, minute: int, half: str = "") -> str | None:
     if minute > 59 or hour > (12 if half else 23) or (half and hour == 0):
         return None
     if half == "pm" and hour < 12:
+        hour += 12
+    if not half and 1 <= hour <= 7:  # the demo is an afternoon: "skip to 3" is 3 PM
         hour += 12
     if half == "am" and hour == 12:
         hour = 0
@@ -104,8 +106,8 @@ def by_rules(text: str, me: str | None, team: dict) -> dict:
     m = re.fullmatch(r"(?:time|clock|skip to|go to|jump to|fast forward to)\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?", low)
     if m:
         return {"action": "clock", "before": _clock_time(int(m.group(1)), int(m.group(2) or 0), m.group(3) or "")}
-    if low in ("morning", "skip to morning", "fast forward"):
-        return {"action": "clock", "before": "07:00"}
+    if low in ("later", "skip ahead", "fast forward", "morning", "skip to morning"):
+        return {"action": "clock", "before": "15:00"}
     if low in ("board", "team board", "who's doing what", "whos doing what"):
         return {"action": "board"}
     if low in ("check", "board check", "team check"):
@@ -117,7 +119,7 @@ def by_rules(text: str, me: str | None, team: dict) -> dict:
     if low in ("help", "?", "commands", "what can you do"):
         return {"action": "help_text"}
 
-    m = re.search(r"\b(?:i'?m|i am)\s+(?:doing|writing|taking|on|handling|working on)\s+(?:the\s+)?(.+?)(?:\s+tonight)?[.!]?$", low)
+    m = re.search(r"\b(?:i'?m|i am)\s+(?:doing|writing|taking|on|handling|working on)\s+(?:the\s+)?(.+?)(?:\s+(?:tonight|today))?[.!]?$", low)
     if m and parts_in(m.group(1), parts):
         return {"action": "claim", "part": parts_in(m.group(1), parts)[0], "detail": m.group(1)}
 

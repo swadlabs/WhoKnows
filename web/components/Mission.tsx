@@ -145,8 +145,8 @@ export default function Mission({
   const morningPending = night.pending.length > 0;
   const finished = beat >= BEATS.length && !morningPending;
   const delay = reduced() ? 0 : Math.min(1300, 250 + night.packets.length * 45);
-  const demo = 9 * 60;
-  const morning = night.t >= 420;
+  const demo = 17 * 60;
+  const morning = night.t >= 900; // 3:00 PM: Omar's back from the client, and the stage turns light
   const root = useRef<HTMLElement>(null);
 
   // The giant line behind the stage slides with the scroll, like the reference's release section.
@@ -313,7 +313,7 @@ export default function Mission({
       <div className={s.marquee} aria-hidden="true">
         <div data-marquee="">
           {Array.from({ length: 3 }, (_, i) => (
-            <span key={i}>Fix checkout before 9 AM&nbsp;&nbsp;</span>
+            <span key={i}>Fix checkout before 5 PM&nbsp;&nbsp;</span>
           ))}
         </div>
       </div>
@@ -322,10 +322,10 @@ export default function Mission({
         <div>
           <h2 id="mission-title" className={s.title}>
             Fix checkout
-            <span className={s.push}>before 9 AM</span>
+            <span className={s.push}>before 5 PM</span>
           </h2>
           <p className={s.lede}>
-            It&apos;s 1:07 AM and you&apos;re Nina. Find who wrote the payments code and get it fixed without waking anyone. Every message
+            It&apos;s 9:07 AM and you&apos;re Nina. The demo is at 5. Find who wrote the payments code and get it fixed without interrupting anyone. Every message
             here comes from the real engine.
           </p>
         </div>
@@ -360,7 +360,7 @@ export default function Mission({
           <Clock t={night.t} demo={demo} />
           <Network people={people} night={night} groupChat={groupChat} />
           <div className={s.counters}>
-            <Counter label="Wake-ups" value={night.counters.woken} other={night.counters.chatWoken} pop />
+            <Counter label="Interruptions" value={night.counters.woken} other={night.counters.chatWoken} pop />
             <Counter label="Pings to people" value={night.counters.pings} other={night.counters.chatPings} pop />
             <Counter label="Agent messages" value={night.counters.agentMsgs} />
           </div>
@@ -369,7 +369,7 @@ export default function Mission({
               <p className={s.caption}>{caption}</p>
             ) : groupChat && night.chatWoken.length ? (
               <p className={s.caption} data-pop="">
-                In a group chat, that message would have woken {night.chatWoken.map((id) => byId[id].name.split(" ")[0]).join(", ").replace(/, ([^,]+)$/, " and $1")}.
+                In a group chat, that message would have interrupted {night.chatWoken.map((id) => byId[id].name.split(" ")[0]).join(", ").replace(/, ([^,]+)$/, " and $1")}.
               </p>
             ) : lastPing && night.pinged.length ? (
               <p className={s.caption}>
@@ -418,7 +418,7 @@ export default function Mission({
 
       {finished && (
         <EndCard
-          fixedAt={night.commits[0]?.at ?? "7:00 AM"}
+          fixedAt={night.commits[0]?.at ?? "3:00 PM"}
           counters={night.counters}
           onReset={onReset}
           onGroupChat={() => {
