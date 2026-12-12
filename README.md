@@ -42,6 +42,8 @@ And each person decides what their agent may share:
 - **Share on its own** (the default): your agent quotes your commit messages and notes to teammates without asking you.
 - **Ask me first**: teammates still see that you know and which file you changed, but your words wait. You get a request showing exactly what would be shared, in the app and by email, with three choices: **Always allow** (that teammate, from now on), **Allow once** (just this), or **Deny**. They see the quote only after a yes.
 
+It works the same **in Slack**: `/whoknows` asks, requests come as DMs with the three buttons, and the Home tab has your settings. See [docs/slack.md](docs/slack.md).
+
 The app is a client of the hosted API in [`whoknows/api.py`](whoknows/api.py). To run your own, see [Run it for a real team](#run-it-for-a-real-team).
 
 ## The demo
@@ -344,12 +346,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 293 tests, about 45 seconds
+python3 -m unittest discover -s tests          # 320 tests, about 45 seconds
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 293 tests cover:
+The 320 tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -363,7 +365,9 @@ The 293 tests cover:
 - the benchmark
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
-- the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app or from an email
+- the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
+- your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
+- the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
 
 GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the site's traces match the code, and type-checks and builds the website.
 
@@ -380,6 +384,7 @@ export GITHUB_TOKEN=...                   # optional: a higher rate limit. Keep 
 export WHOKNOWS_WEB_ORIGIN=https://app.example.com  # optional: the app, if it's on another site
 export WHOKNOWS_ALLOW=maya,@example.com   # optional: only these people may sign in
 export RESEND_API_KEY=...                 # optional: email people when a request waits on them
+export SLACK_CLIENT_ID=... SLACK_CLIENT_SECRET=... SLACK_SIGNING_SECRET=...   # optional: the Slack app
 python3 -m whoknows.api                   # PORT, default 8400
 ```
 
@@ -437,6 +442,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/repo.py` | WhoKnows on any real git repo: an agent per contributor, built from their own commits |
 | `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
 | `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |
+| `whoknows/notify.py`, `whoknows/slack.py` | Emails about requests, and the Slack app |
 | `whoknows/live.py`, `whoknows/bot.py` | Live seats and the Discord bot |
 | `whoknows/understand.py`, `whoknows/drafting.py` | Reading what people type, and drafting changes |
 | `web/` | The website (Next.js): the playable demo, and the app at `/app/` |
