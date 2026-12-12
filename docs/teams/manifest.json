@@ -61,6 +61,14 @@
               "description": "What's waiting on your yes"
             },
             {
+              "title": "settings",
+              "description": "Your agent's settings in one card"
+            },
+            {
+              "title": "link",
+              "description": "Join this Teams account to your WhoKnows web account"
+            },
+            {
               "title": "busy",
               "description": "busy 2h: hold requests and get them together after"
             },
