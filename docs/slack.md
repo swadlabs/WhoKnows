@@ -9,13 +9,17 @@ Once the app is in a workspace, everyone there can use it:
 | `/whoknows notes I own billing and refunds` | Tells your own agent what you own. `notes` shows them, `notes clear` clears them. |
 | `/whoknows ask first` / `/whoknows share` | Whether your agent asks you before quoting your commits and notes. |
 | `/whoknows requests` | What's waiting on your yes. |
+| `/whoknows busy 2h` / `/whoknows busy off` | Holds requests for you for a while (up to two weeks), then sends them in one DM. |
+| `/whoknows quiet 18:00-09:00` / `/whoknows quiet off` | The same every day, in your Slack time zone. |
 | `/whoknows link` / `/whoknows unlink` | Joins your Slack account to the account you sign in with on the web, or splits them again. The link only you see works for 15 minutes, and the app shows whose Slack account it is before joining them. |
 | `/whoknows delete my account` | Deletes everything WhoKnows keeps about you, after a confirm. |
 
 When your agent asks you first, the request comes as a DM from WhoKnows with
 **Always allow**, **Allow once** and **Deny**. When you answer, whoever asked
 gets a DM with your words, or that you declined. People who use Slack get
-these as DMs instead of emails.
+these as DMs instead of emails. While you're busy, requests wait and come
+together in one DM when you're free; whoever asked sees until when. WhoKnows
+reads only your Slack time zone for this, not your status or calendar.
 
 The **Home tab** (WhoKnows in Slack's sidebar) shows your sharing setting,
 your notes, what's waiting on you and the connected repos. Whoever installed

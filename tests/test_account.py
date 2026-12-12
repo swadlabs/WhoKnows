@@ -196,9 +196,9 @@ class TidyTests(unittest.TestCase):
         accounts.new_session(maya["id"])
         accounts.invite(team, maya["id"])
         accounts.hold(team, maya["id"], sam["id"], "q", "notes/commits.md", "words")
-        self.assertEqual(accounts.tidy(), {"sessions": 0, "invites": 0, "requests": 0})
+        self.assertEqual(accounts.tidy(), {"sessions": 0, "invites": 0, "requests": 0, "notices": 0})
         later = clock.time() + 31 * 86400
-        self.assertEqual(accounts.tidy(now=later), {"sessions": 1, "invites": 1, "requests": 1})
+        self.assertEqual(accounts.tidy(now=later), {"sessions": 1, "invites": 1, "requests": 1, "notices": 0})
         self.assertIsNotNone(accounts.user(maya["id"]))  # the people and the team stay
         self.assertIsNotNone(accounts.team(team))
         accounts.close()
