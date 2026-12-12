@@ -9,6 +9,7 @@ Once the app is in a workspace, everyone there can use it:
 | `/whoknows notes I own billing and refunds` | Tells your own agent what you own. `notes` shows them, `notes clear` clears them. |
 | `/whoknows ask first` / `/whoknows share` | Whether your agent asks you before quoting your commits and notes. |
 | `/whoknows requests` | What's waiting on your yes. |
+| `/whoknows github` | For owners: a link to install WhoKnows' GitHub App, so private repos can be connected ([github-app.md](github-app.md)). |
 | `/whoknows link` / `/whoknows unlink` | Joins your Slack account to the account you sign in with on the web, or splits them again. The link only you see works for 15 minutes, and the app shows whose Slack account it is before joining them. |
 | `/whoknows delete my account` | Deletes everything WhoKnows keeps about you, after a confirm. |
 

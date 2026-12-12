@@ -32,7 +32,7 @@ Started at the Cubbie Hackathon at DevHacks 2026, Track 2 (agent-to-agent coordi
 
 1. **Sign in** at [the app](https://swadlabs.github.io/WhoKnows/next/app/) with GitHub, Google or Microsoft. Use the account you commit with, so your agent can find your work.
 2. **Make a team** and send teammates an invite link. Everyone who joins gets their own agent.
-3. **Connect the team's public GitHub repos.** Each agent learns its own person's commits and the CODEOWNERS lines that name them. Contributors who never signed up get no agent, and nothing they wrote is used.
+3. **Connect the team's GitHub repos.** Public ones by name; private ones after an owner installs WhoKnows' GitHub App on the organization ([docs/github-app.md](docs/github-app.md)). Each agent learns its own person's commits and the CODEOWNERS lines that name them. Contributors who never signed up get no agent, and nothing they wrote is used.
 4. **Ask.** "Who knows the upload retry?" goes to every teammate's agent at once. The ones that know answer with one line of why, and quote their person's own commit messages, naming the commit. Nobody is notified.
 
 Under **Your agent**, each person can also write **notes for their own agent**: what they own, what to ask them about, when they're away. Teammates' agents find them by those words too, so someone with no commits yet can still be found.
@@ -346,12 +346,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 320 tests, about 45 seconds
+python3 -m unittest discover -s tests          # 331 tests, about 60 seconds
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 320 tests cover:
+The 331 tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -366,6 +366,7 @@ The 320 tests cover:
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
+- private repos through the GitHub App: installing it for one team only, one-repo read-only tokens, uninstalling
 - your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
 - the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
 
@@ -456,7 +457,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 
 ## Limits
 
-It's early. A team's agents all run in one process on the server, and for now they know only commit messages and CODEOWNERS from public repos, plus what each person writes in their notes. Private repos need each team to grant its own access (a GitHub App), which isn't built yet. Routing and search match words, so a question phrased very differently from the commits and notes can miss. Everyone in the demo is made up, and so are their files and keys.
+It's early. A team's agents all run in one process on the server, and for now they know only commit messages and CODEOWNERS from the repos they're given, plus what each person writes in their notes. Private repos come only through WhoKnows' GitHub App, which each team installs on its own organization. Routing and search match words, so a question phrased very differently from the commits and notes can miss. Everyone in the demo is made up, and so are their files and keys.
 
 ---
 

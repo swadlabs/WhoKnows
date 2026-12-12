@@ -59,7 +59,8 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
-                <strong>Teams</strong>: team names, who&apos;s on them, invite links, and which public repos are connected
+                <strong>Teams</strong>: team names, who&apos;s on them, invite links, which repos are connected, and which
+                organizations installed our GitHub App for the team
               </td>
               <td>To build your team&apos;s agents</td>
               <td>Until the team is deleted. Invite links stop working after 7 days and are deleted then</td>
@@ -106,8 +107,10 @@ export default function Privacy() {
 
       <h2>What the agents read</h2>
       <p>
-        When someone asks, WhoKnows reads the public GitHub repos your team connected: commit messages, which files each commit changed, and the
-        CODEOWNERS file. It doesn&apos;t read the code itself, private repos, or your Slack channels and messages. Only people who signed up get an
+        When someone asks, WhoKnows reads the GitHub repos your team connected: commit messages, which files each commit changed, and the
+        CODEOWNERS file. It reads a private repo only if an organization installed our GitHub App for your team and picked that repo, and then
+        with a read-only key for that one repo that it never stores. It doesn&apos;t read the code itself, or your Slack channels and
+        messages. Only people who signed up get an
         agent; commits by anyone else are skipped. What it reads is held in memory and in a temporary folder on the server while your team&apos;s
         agents run, and is read fresh at most every 15 minutes. It is not kept in the database.
       </p>
@@ -156,6 +159,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Uninstalling the Slack app</strong> makes Slack revoke the token, and we forget it.
+        </li>
+        <li>
+          <strong>Uninstalling our GitHub App</strong> on GitHub removes it from your team, with the private repos connected through it.
         </li>
       </ul>
       <p>Backups of the database are kept for {LEGAL.backupDays} days, so deleted data can stay in a backup until then.</p>
