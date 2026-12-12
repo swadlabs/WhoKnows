@@ -31,12 +31,15 @@ own agent (members.py).
     GET    /api/me/link?token=...              whose Slack account a link is for, to show before linking it
     POST   /api/me/link                        {"token"}: join your Slack account to this one (from /whoknows link)
     DELETE /api/me/identities/<provider>       unlink a sign-in (slack, github, google, microsoft)
+    GET    /api/me/busy                        your quiet hours, and whether you're busy for a while
+    POST   /api/me/busy                        {"quiet": {"from": "18:00", "to": "09:00", "tz": "..."} | null, "minutes": n}
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
     POST   /api/teams/<id>/github/install      owners: a link to install the GitHub App, for private repos
     GET    /api/teams/<id>/github/repos        owners: private repos the team's installations can read, not yet connected
     GET    /github/setup                       back from installing it (github_app.py); POST /github/webhook
     GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
+    POST   /teams/messages                     everything Microsoft Teams sends the bot (msteams.py)
     GET    /answer/<token>?choice=once         the page an email's link opens: one button to confirm
     POST   /answer/<token>                     that button (a form, not JSON: the token is the proof)
 
@@ -100,10 +103,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
 from .members import MemberTeam
-from .notify import CHOICES, Links, LogMailer, mailer_from_env, page, request_email
+from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
 from .seal import Seal, SealError
 from .github_app import GitHubApp, GitHubAppError
 from .slack import Slack
+from .msteams import MicrosoftTeams
 from .sources import GitHub, SourceError
 
 MAX_BODY = 64 * 1024
@@ -193,7 +197,8 @@ class App:
     def __init__(self, accounts: Accounts, signin: SignIn, base_url: str, source_for=None, now=time.time,
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
-                 app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None):
+                 app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
+                 teams_env: dict | None = None, teams_fetch=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -210,6 +215,7 @@ class App:
         self._tidied = 0.0
         self.gh_app = GitHubApp(env=gh_app_env or {}, fetch=gh_app_fetch, now=now)  # private repos; off without its keys
         self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
+        self.teams = MicrosoftTeams(self, env=teams_env or {}, fetch=teams_fetch, background=background, now=lambda: self.now())
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
         self._building: dict[str, threading.Lock] = {}
@@ -269,6 +275,8 @@ class App:
             return self._github_webhook(headers, body)
         if path.startswith("/slack/"):  # Slack signs its own requests, as forms or JSON
             return self.slack.handle(method, path, query, headers, body)
+        if path.startswith("/teams/"):  # Teams sends a Bot Framework token with each one
+            return self.teams.handle(method, path, headers, body)
         m = re.fullmatch(r"/answer/([A-Za-z0-9_.-]{20,400})", path)
         if m:  # from an email, so a plain form: the token in the address is what proves who's answering
             return self._answer_page(method, m.group(1), query, body)
@@ -323,20 +331,37 @@ class App:
             gone = self.accounts.delete_user(me["id"])
             return Reply(200, {"deleted": True, **gone}, [self._cookie(SESSION_COOKIE, "", 0)])
         if path == "/api/me/link":
-            # Someone else's link would join *their* Slack account to yours, so the app shows whose it is first.
+            # Someone else's link would join *their* Slack or Teams account to yours, so the app shows whose it is first.
             link = self.links.read(str(query.get("token") if method == "GET" else data.get("token", "")))
-            slack_user = self.accounts.user(link["u"]) if link and link["r"] == "slack-link" else None
-            where = self.accounts.slack_user_of(slack_user["id"]) if slack_user else None
+            provider = {"slack-link": "slack", "teams-link": "msteams"}.get(link["r"]) if link else None
+            chat_user = self.accounts.user(link["u"]) if provider else None
+            if provider == "slack":
+                where = self.accounts.slack_user_of(chat_user["id"]) if chat_user else None
+                ws = self.accounts.slack_workspace(where[0]) if where else None
+                place = ws["name"] if ws else "Slack"
+            else:
+                where = self.accounts.ms_person(chat_user["id"]) if chat_user else None
+                org = self.accounts.ms_tenant(where["tenant_id"]) if where else None
+                place = org["name"] if org else "Teams"
             if not where:
-                return _error(400, "That link ran out. Type /whoknows link in Slack for a new one.")
+                return _error(400, "That link ran out. Ask for a new one with link in Slack or Teams.")
             if method == "GET":
-                ws = self.accounts.slack_workspace(where[0])
-                return _json(200, {"name": slack_user["name"], "workspace": ws["name"] if ws else "Slack"})
+                return _json(200, {"name": chat_user["name"], "workspace": place, "app": self.accounts.CHATS[provider]})
             if method == "POST":
-                return _json(200, {"user": self.accounts.link_slack(slack_user["id"], me["id"])})
-        m = re.fullmatch(r"/api/me/identities/(slack|github|google|microsoft)", path)
+                return _json(200, {"user": self.accounts.link_chat(chat_user["id"], me["id"], provider)})
+        m = re.fullmatch(r"/api/me/identities/(slack|msteams|github|google|microsoft)", path)
         if m and method == "DELETE":
             return _json(200, {"user": self.accounts.unlink(me["id"], m.group(1))})
+        if path == "/api/me/busy" and method == "GET":
+            return _json(200, self.accounts.busy(me["id"]))
+        if path == "/api/me/busy" and method == "POST":
+            # {"quiet": {"from", "to", "tz"} | null} and/or {"minutes": n} (0 for free now); what's left out stays
+            quiet = data["quiet"] if "quiet" in data else "keep"
+            until = "keep"
+            if "minutes" in data:
+                minutes = int(data.get("minutes") or 0)
+                until = self.now() + minutes * 60 if minutes > 0 else None
+            return _json(200, self.accounts.set_busy(me["id"], quiet=quiet, busy_until=until, now=self.now()))
         if path == "/api/me/email" and method == "GET":
             return _json(200, {"requests": self.accounts.wants_email(me["id"]), "address": self.accounts.email_of(me["id"])})
         if path == "/api/me/email" and method == "POST":
@@ -413,7 +438,7 @@ class App:
         if rest == "/requests" and method == "POST" and cid:
             try:
                 answered = self.accounts.answer(team_id, cid, me["id"], str(data.get("choice", "")))
-                self.slack.answered(cid)
+                self.told_answered(cid)
                 return _json(200, answered)
             except LookupError:
                 return _error(404, "Nothing here.")  # not yours to answer, or no such request
@@ -472,17 +497,42 @@ class App:
 
     def _tell(self, owner_id: str, request_id: str) -> None:
         """Tell the request's owner: a Slack DM if they use WhoKnows from Slack, else one email,
-        if they want one and haven't had too many this hour."""
-        if self.slack.tell(owner_id, request_id):
+        if they want one and haven't had too many this hour. If they're busy, it waits for their digest."""
+        if self.accounts.busy_until(owner_id, self.now()):
+            self.accounts.hold_notice(request_id, owner_id)
+            return
+        if self.slack.tell(owner_id, request_id) or self.teams.tell(owner_id, request_id):
             return
         address = self.accounts.email_of(owner_id)
         if not address or not self.accounts.wants_email(owner_id) or self.limits.wait("mail", owner_id):
             return
         req = self.accounts.request(request_id)
-        token = self.links.make(request_id, owner_id)
-        links = {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
         subject, text, html_body = request_email(req["asker_name"], req["team_name"], req["question"], req["path"],
-                                                 req["quote"], links)
+                                                 req["quote"], self._answer_links(req))
+        self._send_mail(address, subject, text, html_body)
+
+    def _answer_links(self, req: dict) -> dict:
+        token = self.links.make(req["id"], req["owner_id"])
+        return {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
+
+    def tick(self) -> None:
+        """Once a minute: people who were busy and are free now get one digest of what came in meanwhile."""
+        for owner_id, request_ids in self.accounts.notices_due(self.now()).items():
+            self.accounts.clear_notices(owner_id)
+            requests = [r for r in (self.accounts.request(rid) for rid in request_ids) if r and r["status"] == "pending"]
+            for chat in (self.slack, self.teams):  # the ones from a Slack or Teams team go there; the rest by email
+                sent = {r["id"] for r in chat.digest(owner_id, requests)}
+                requests = [r for r in requests if r["id"] not in sent]
+            address = self.accounts.email_of(owner_id)
+            if requests and address and self.accounts.wants_email(owner_id):
+                self._send_mail(address, *digest_email([(r, self._answer_links(r)) for r in requests]))
+
+    def told_answered(self, request_id: str) -> None:
+        """Whoever asked hears how it went, wherever they asked from."""
+        self.slack.answered(request_id)
+        self.teams.answered(request_id)
+
+    def _send_mail(self, address: str, subject: str, text: str, html_body: str) -> None:
         send = lambda: self.mailer.send(address, subject, text, html_body)
         if self.background:
             threading.Thread(target=send, daemon=True).start()
@@ -546,7 +596,7 @@ class App:
                 return Reply(400, page("Pick one", "<p>Go back to the email and pick a choice.</p>"), safe)
             try:
                 self.accounts.answer(req["team_id"], req["id"], req["owner_id"], choice)
-                self.slack.answered(req["id"])
+                self.told_answered(req["id"])
             except AccountError as e:
                 return Reply(409, page("Already answered", f"<p>{html.escape(str(e))}</p>"), safe)
             done = {"always": f"{req['asker_name']} sees the quote, and their agent quotes you from now on.",
@@ -596,7 +646,8 @@ class App:
         waiting = []
         for held in result.pop("held"):
             rid, new = self.accounts.hold(team_id, held["owner"], user_id, question, held["path"], held["text"])
-            waiting.append({"person": held["person"], "request": rid})
+            free_at = self.accounts.busy_until(held["owner"], self.now())
+            waiting.append({"person": held["person"], "request": rid, **({"busy_until": free_at} if free_at else {})})
             result["notified"] += new
             if new:
                 self._tell(held["owner"], rid)
@@ -735,7 +786,7 @@ def main() -> int:
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
     mailer = mailer_from_env()
     app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
-              app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ))
+              app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ))
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
@@ -743,8 +794,18 @@ def main() -> int:
           f"{f'Only {len(allow)} people or domains may sign in.' if allow else 'Anyone may sign up.'}"
           f"{f' Web app: {web}.' if web else ''}"
           f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}"
-          f"{' Slack is on.' if app.slack.on else ''}"
+          f"{' Slack is on.' if app.slack.on else ''}{' Microsoft Teams is on.' if app.teams.on else ''}"
           f"{' Private repos are on (GitHub App).' if app.gh_app.on else ''}")
+
+    def ticking():  # digests for people who were busy and are free now
+        while True:
+            time.sleep(60)
+            try:
+                app.tick()
+            except Exception as e:  # keep ticking; the log says what broke
+                print(f"tick failed: {type(e).__name__}: {e}", file=sys.stderr)
+
+    threading.Thread(target=ticking, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

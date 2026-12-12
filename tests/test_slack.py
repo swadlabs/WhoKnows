@@ -192,6 +192,33 @@ class SlackTests(unittest.TestCase):
         self.assertEqual(to_sam["channel"], "U2")
         self.assertIn("backoff", to_sam["text"])
 
+    def test_busy_holds_the_dm_and_one_digest_comes_after(self):
+        self.install()
+        self.command("U1", "connect acme/shop")
+        self.command("U1", "ask first")
+        self.assertIn("Busy for 2h", self.command("U1", "busy 2h").body["text"])
+        before = len(self.slack.sent("chat.postMessage"))
+        self.command("U2", "who knows the upload retry?")
+        self.assertEqual(len(self.slack.sent("chat.postMessage")), before)  # nothing for Maya yet
+        self.assertIn("busy until", json.dumps(self.slack.responses[-1]))
+        self.command("U1", "busy off")
+        self.app.tick()
+        digest = self.slack.sent("chat.postMessage")[-1]
+        self.assertEqual(digest["channel"], "U1")
+        self.assertIn("While you were busy, 1 request", json.dumps(digest["blocks"]))
+        self.assertIn("answer_once", json.dumps(digest["blocks"]))
+        self.assertEqual(self.mail.sent, [])
+
+    def test_quiet_hours_from_slack(self):
+        self.install()
+        self.assertIn("18:00 to 09:00 (UTC)", self.command("U1", "quiet 18:00-09:00").body["text"])
+        maya = self.accounts.user_by_identity("slack", "T1:U1")
+        self.assertEqual(self.accounts.busy(maya["id"])["quiet"], {"from": "18:00", "to": "09:00", "tz": "UTC"})
+        self.assertIn("Say when", self.command("U1", "quiet nonsense").body["text"])
+        self.assertIn("Say how long", self.command("U1", "busy forever").body["text"])
+        self.assertIn("No more quiet hours", self.command("U1", "quiet off").body["text"])
+        self.assertIsNone(self.accounts.busy(maya["id"])["quiet"])
+
     def test_only_maya_can_press_her_buttons(self):
         self.ready()
         rid = self.slack.sent("chat.postMessage")[-1]["blocks"][-1]["elements"][0]["value"]

@@ -154,7 +154,7 @@ class AccountRouteTests(unittest.TestCase):
         self.assertIn(APP_URL + "?link_slack=", reply)
         token = urllib.parse.unquote(reply.split("link_slack=")[1].split("|")[0])
         preview = self.maya.go("GET", f"/api/me/link?token={urllib.parse.quote(token)}").body
-        self.assertEqual(preview, {"name": "Maya Chen", "workspace": "Acme"})
+        self.assertEqual(preview, {"name": "Maya Chen", "workspace": "Acme", "app": "Slack"})
         me = self.maya.go("POST", "/api/me/link", {"token": token}).body["user"]
         self.assertEqual({i["provider"] for i in me["identities"]}, {"github", "slack"})
         self.assertEqual(self.maya.go("POST", "/api/me/link", {"token": token}).status, 400)  # used up
@@ -196,9 +196,9 @@ class TidyTests(unittest.TestCase):
         accounts.new_session(maya["id"])
         accounts.invite(team, maya["id"])
         accounts.hold(team, maya["id"], sam["id"], "q", "notes/commits.md", "words")
-        self.assertEqual(accounts.tidy(), {"sessions": 0, "invites": 0, "requests": 0})
+        self.assertEqual(accounts.tidy(), {"sessions": 0, "invites": 0, "requests": 0, "notices": 0})
         later = clock.time() + 31 * 86400
-        self.assertEqual(accounts.tidy(now=later), {"sessions": 1, "invites": 1, "requests": 1})
+        self.assertEqual(accounts.tidy(now=later), {"sessions": 1, "invites": 1, "requests": 1, "notices": 0})
         self.assertIsNotNone(accounts.user(maya["id"]))  # the people and the team stay
         self.assertIsNotNone(accounts.team(team))
         accounts.close()

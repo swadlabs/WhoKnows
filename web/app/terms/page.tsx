@@ -5,7 +5,7 @@ import s from "../privacy/privacy.module.css";
 
 export const metadata: Metadata = {
   title: "Terms: WhoKnows",
-  description: "The terms for using WhoKnows as we host it: the app, the API and the Slack app.",
+  description: "The terms for using WhoKnows as we host it: the app, the API, and the Slack and Microsoft Teams apps.",
 };
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -22,7 +22,7 @@ export default function Terms() {
         {LEGAL_DRAFT ? "Draft · " : ""}Last updated {LEGAL.updated}
       </p>
       <p className={s.lede}>
-        These terms are for using WhoKnows as we host it: the app, the API and the Slack app. By signing in or adding the Slack app, you agree to
+        These terms are for using WhoKnows as we host it: the app, the API, and the Slack and Microsoft Teams apps. By signing in or adding one of those apps, you agree to
         them. The code itself is open source under the MIT license, which covers running it yourself.
       </p>
 
@@ -35,7 +35,7 @@ export default function Terms() {
       <ul>
         <li>You need to be at least {LEGAL.minAge}, and to sign up with your own accounts.</li>
         <li>Keep your sign-ins safe. What&apos;s done from your account is on you.</li>
-        <li>If you add the Slack app to a workspace, you need to be allowed to do that for the workspace.</li>
+        <li>If you add the Slack app to a workspace, or the Teams app for your organization, you need to be allowed to do that there.</li>
         <li>
           WhoKnows is free while it&apos;s in beta. If that changes, we&apos;ll tell you first, and nothing you already have will be charged for
           without your say.
@@ -56,7 +56,7 @@ export default function Terms() {
       <ul>
         <li>use WhoKnows to collect people&apos;s emails or details, to spam anyone, or to sell what you find</li>
         <li>try to see another team&apos;s data, get around someone&apos;s sharing rules, or break or overload the service</li>
-        <li>use it for anything illegal, or in a way that breaks GitHub&apos;s or Slack&apos;s own terms</li>
+        <li>use it for anything illegal, or in a way that breaks GitHub&apos;s, Slack&apos;s or Microsoft&apos;s own terms</li>
       </ul>
       <p>We may suspend an account or team that does, and we&apos;ll say why when we can.</p>
 
@@ -74,7 +74,7 @@ export default function Terms() {
 
       <h2>Leaving</h2>
       <p>
-        You can stop any time: delete your account under Your account in the app, or with <code>/whoknows delete my account</code> in Slack. We can
+        You can stop any time: delete your account under Your account in the app, with <code>/whoknows delete my account</code> in Slack, or by telling the Teams app <code>delete my account</code>. We can
         end the service with {LEGAL.noticeDays} days&apos; notice, and you&apos;ll be able to delete your data before then.
       </p>
 

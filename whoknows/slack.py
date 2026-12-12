@@ -53,6 +53,8 @@ HELP = (
     "*Tell your own agent what you own:* `/whoknows notes I own billing and refunds`\n"
     "*Ask before quoting you:* `/whoknows ask first`, or `/whoknows share` to let it quote you on its own\n"
     "*What's waiting on you:* `/whoknows requests`\n"
+    "*Busy:* `/whoknows busy 2h` holds requests for you and sends one digest after (`busy off` to stop); "
+    "`/whoknows quiet 18:00-09:00` does it every day\n"
     "*Your account:* `/whoknows link` joins it to your WhoKnows web account, `/whoknows unlink` splits them, "
     "`/whoknows delete my account` deletes it"
 )
@@ -101,9 +103,11 @@ def answer_blocks(result: dict) -> list[dict]:
     for q in result["quotes"]:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*What {_plain(q['person'])} wrote*\n{_quote(q['text'])}"}})
     for w in result.get("waiting", []):
+        busy = (f" They're busy until <!date^{int(w['busy_until'])}^{{time}}|later>, so it reaches them then."
+                if w.get("busy_until") else "")
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text":
                        f":hourglass_flowing_sand: *Waiting on {_plain(w['person'])}.* Their agent asks them before quoting "
-                       "them. You'll get a DM when they answer."}})
+                       f"them.{busy} You'll get a DM when they answer."}})
     return blocks
 
 
@@ -315,6 +319,8 @@ class Slack:
                                     "text": {"type": "plain_text", "text": "It can't be undone."},
                                     "confirm": {"type": "plain_text", "text": "Delete"},
                                     "deny": {"type": "plain_text", "text": "Keep it"}, "style": "danger"}}]}]}
+            if word in ("busy", "quiet"):
+                return say(self._busy(word, rest, me, form))
             if word == "requests":
                 waiting = self.accounts.requests(team_id, me["id"])["for_you"]
                 if not waiting:
@@ -333,6 +339,32 @@ class Slack:
         url = form.get("response_url", "")
         self._later(lambda: self._answer(team_id, me["id"], text, url))
         return {"response_type": "ephemeral", "text": f"Asking your team's agents: “{_plain(text)}”"}
+
+    def _busy(self, word: str, rest: str, me: dict, form: dict) -> str:
+        """/whoknows busy 2h | 45m | off, and /whoknows quiet 18:00-09:00 | off."""
+        rest = rest.strip().lower()
+        if word == "busy":
+            if rest in ("off", "done", "free", "0"):
+                self.accounts.set_busy(me["id"], busy_until=None)
+                return "You're free. Anything that waited comes as one message within a minute."
+            m = re.fullmatch(r"(\d{1,3})\s*(m|min|mins|minutes|h|hr|hrs|hours?)", rest)
+            if not m:
+                return "Say how long, like `/whoknows busy 2h` or `/whoknows busy 45m`, or `/whoknows busy off`."
+            minutes = int(m.group(1)) * (60 if m.group(2).startswith("h") else 1)
+            self.accounts.set_busy(me["id"], busy_until=time.time() + minutes * 60)
+            return (f"Busy for {m.group(1)}{'h' if m.group(2).startswith('h') else 'm'}. Requests wait, and you get them "
+                    "in one message after. Teammates see that you're busy.")
+        if rest in ("off", "none"):
+            self.accounts.set_busy(me["id"], quiet=None)
+            return "No more quiet hours."
+        m = re.fullmatch(r"(\d{1,2}:\d\d)\s*[-–to ]+\s*(\d{1,2}:\d\d)", rest)
+        if not m:
+            return "Say when, like `/whoknows quiet 18:00-09:00`, or `/whoknows quiet off`."
+        tz = (self.call(self.accounts.slack_workspace(form.get("team_id", ""))["bot_token"], "users.info",
+                        user=form.get("user_id", "")).get("user", {}).get("tz") or "UTC")
+        start, end = (t.zfill(5) for t in m.groups())
+        self.accounts.set_busy(me["id"], quiet={"from": start, "to": end, "tz": tz})
+        return f"Quiet every day from {start} to {end} ({tz}). Requests then come in one message after."
 
     def _answer(self, team_id: str, user_id: str, question: str, response_url: str) -> None:
         from .api import AskError
@@ -364,6 +396,27 @@ class Slack:
                                       text=f"{req['asker_name']}'s agent would like to share something of yours",
                                       blocks=request_blocks(req)))
         return True
+
+    def digest(self, owner_id: str, requests: list[dict]) -> list[dict]:
+        """One DM with what came in while they were busy, if they use WhoKnows from Slack.
+        Returns the requests it covered (those from their Slack workspace's team)."""
+        if not self.on:
+            return []
+        where = self.accounts.slack_user_of(owner_id)
+        ws = self.accounts.slack_workspace(where[0]) if where else None
+        mine = [r for r in requests if ws and r["team_id"] == ws["team_id"]]
+        if not ws or not ws["bot_token"] or not mine:
+            return []
+        n = len(mine)
+        blocks = [{"type": "section", "text": {"type": "mrkdwn", "text":
+                   f"*While you were busy, {n} request{'s' if n != 1 else ''} came in.* Nothing was shared."}}]
+        for r in mine[:5]:
+            blocks += [{"type": "divider"}] + request_blocks(r)
+        if n > 5:
+            blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": f"And {n - 5} more: `/whoknows requests`"}]})
+        self._later(lambda: self.call(ws["bot_token"], "chat.postMessage", channel=where[1],
+                                      text=f"{n} request{'s' if n != 1 else ''} waited for you", blocks=blocks))
+        return mine
 
     def answered(self, request_id: str) -> None:
         """Tell the asker, in Slack, how their request went."""

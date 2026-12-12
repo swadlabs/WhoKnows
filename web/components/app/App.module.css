@@ -200,6 +200,10 @@
   border-radius: 10px;
   background: var(--surface);
 }
+.time {
+  flex: none;
+  width: 9.5rem;
+}
 .field:focus-visible {
   outline-offset: 0;
 }
