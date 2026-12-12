@@ -85,6 +85,16 @@ CREATE TABLE IF NOT EXISTS slack_workspaces (
 CREATE TABLE IF NOT EXISTS gh_installations (
     team_id TEXT NOT NULL REFERENCES teams(id), installation_id INTEGER NOT NULL, account TEXT NOT NULL,
     added_by TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (team_id, installation_id));
+CREATE TABLE IF NOT EXISTS ms_tenants (
+    tenant_id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
+    installed_by TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS ms_people (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), tenant_id TEXT NOT NULL, bf_id TEXT NOT NULL,
+    service_url TEXT NOT NULL, conversation_id TEXT);
+CREATE TABLE IF NOT EXISTS busy (
+    user_id TEXT PRIMARY KEY REFERENCES users(id), quiet_from TEXT, quiet_to TEXT, tz TEXT, busy_until REAL);
+CREATE TABLE IF NOT EXISTS held_notices (
+    request_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, created REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
@@ -475,6 +485,36 @@ class Accounts:
         team, _, user = row["subject"].partition(":")
         return team, user
 
+    # ------------------------------------------------------ Microsoft Teams
+
+    def ms_tenant(self, tenant_id: str) -> dict | None:
+        return self._one("SELECT * FROM ms_tenants WHERE tenant_id = ?", (tenant_id,))
+
+    def save_ms_tenant(self, tenant_id: str, name: str, installer_id: str) -> dict:
+        """The first person in a Microsoft 365 organization to use WhoKnows gives it a team, and owns it."""
+        known = self.ms_tenant(tenant_id)
+        if known and self.team(known["team_id"]):
+            return known
+        team = self.create_team(installer_id, name or "Teams")
+        self._do("INSERT OR REPLACE INTO ms_tenants (tenant_id, team_id, name, installed_by, created) VALUES (?, ?, ?, ?, ?)",
+                 (tenant_id, team["id"], name or "Teams", installer_id, time.time()))
+        return self.ms_tenant(tenant_id)
+
+    def ms_person(self, user_id: str) -> dict | None:
+        """Where to reach someone in Teams: their tenant, Bot Framework ID, service address and 1:1 chat."""
+        return self._one("SELECT * FROM ms_people WHERE user_id = ?", (user_id,))
+
+    def save_ms_person(self, user_id: str, tenant_id: str, bf_id: str, service_url: str,
+                       conversation_id: str | None = None) -> None:
+        known = self.ms_person(user_id)
+        conversation_id = conversation_id or (known or {}).get("conversation_id")
+        self._do("INSERT OR REPLACE INTO ms_people (user_id, tenant_id, bf_id, service_url, conversation_id) "
+                 "VALUES (?, ?, ?, ?, ?)", (user_id, tenant_id, bf_id, service_url, conversation_id))
+
+    def forget_ms_chat(self, conversation_id: str) -> None:
+        """They removed the app from their 1:1 chat: we stop messaging them there."""
+        self._do("UPDATE ms_people SET conversation_id = NULL WHERE conversation_id = ?", (conversation_id,))
+
     def delete_team(self, team_id: str, user_id: str) -> None:
         """Everything a team has here: members, repos, invites, notes, rules, requests, its Slack link. Owners only."""
         if self.role(team_id, user_id) != "owner":
@@ -483,7 +523,7 @@ class Accounts:
 
     def _drop_team(self, team_id: str) -> None:
         for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces",
-                      "gh_installations"):
+                      "gh_installations", "ms_tenants"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
 
@@ -517,6 +557,82 @@ class Accounts:
         self._do("DELETE FROM gh_installations WHERE installation_id = ?", (int(installation_id),))
         return [r["team_id"] for r in rows]
 
+    # ----------------------------------------------------------------- busy
+
+    def busy(self, user_id: str) -> dict:
+        """When someone doesn't want to be told about requests right away: daily quiet hours, and/or busy until."""
+        row = self._one("SELECT * FROM busy WHERE user_id = ?", (user_id,)) or {}
+        quiet = {"from": row["quiet_from"], "to": row["quiet_to"], "tz": row["tz"]} if row.get("quiet_from") else None
+        until = row.get("busy_until") if (row.get("busy_until") or 0) > time.time() else None
+        return {"quiet": quiet, "busy_until": until}
+
+    def set_busy(self, user_id: str, quiet="keep", busy_until="keep", now: float | None = None) -> dict:
+        """quiet: {"from": "18:00", "to": "09:00", "tz": "America/Phoenix"}, or None to clear.
+        busy_until: a time, or None to clear. Leave either out to keep it."""
+        clock, now = now or time.time(), self.busy(user_id)
+        if quiet != "keep":
+            if quiet:
+                for key in ("from", "to"):
+                    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(quiet.get(key, ""))):
+                        raise AccountError("Quiet hours go like 18:00 to 09:00.")
+                if quiet["from"] == quiet["to"]:
+                    raise AccountError("Quiet hours need to start and end at different times.")
+                try:
+                    from zoneinfo import ZoneInfo
+
+                    ZoneInfo(str(quiet.get("tz", "")))
+                except Exception:
+                    raise AccountError("That isn't a time zone. Use one like America/Phoenix.") from None
+            now["quiet"] = quiet or None
+        if busy_until != "keep":
+            if busy_until is not None and not (clock < float(busy_until) <= clock + 14 * DAY):
+                raise AccountError("Busy can last up to two weeks.")
+            now["busy_until"] = busy_until
+        q = now["quiet"] or {}
+        self._do("INSERT OR REPLACE INTO busy (user_id, quiet_from, quiet_to, tz, busy_until) VALUES (?, ?, ?, ?, ?)",
+                 (user_id, q.get("from"), q.get("to"), q.get("tz"), now["busy_until"]))
+        return self.busy(user_id)
+
+    def busy_until(self, user_id: str, now: float | None = None) -> float | None:
+        """When this person is free again, if they're busy now; None if they're free."""
+        now = now or time.time()
+        b = self._one("SELECT * FROM busy WHERE user_id = ?", (user_id,))
+        if not b:
+            return None
+        ends = []
+        if (b["busy_until"] or 0) > now:
+            ends.append(b["busy_until"])
+        if b["quiet_from"]:
+            from datetime import datetime, timedelta
+            from zoneinfo import ZoneInfo
+
+            local = datetime.fromtimestamp(now, ZoneInfo(b["tz"]))
+            at = lambda hhmm, day: local.replace(hour=int(hhmm[:2]), minute=int(hhmm[3:]), second=0, microsecond=0) + timedelta(days=day)
+            for day in (-1, 0):  # a window that started yesterday evening may still be on this morning
+                start = at(b["quiet_from"], day)
+                end = at(b["quiet_to"], day + (1 if b["quiet_to"] <= b["quiet_from"] else 0))
+                if start <= local < end:
+                    ends.append(end.timestamp())
+        return max(ends) if ends else None
+
+    def hold_notice(self, request_id: str, owner_id: str) -> None:
+        """Someone's busy: tell them about this request in their digest, once they're free."""
+        self._do("INSERT OR IGNORE INTO held_notices (request_id, owner_id, created) VALUES (?, ?, ?)",
+                 (request_id, owner_id, time.time()))
+
+    def notices_due(self, now: float | None = None) -> dict:
+        """{owner: [request ids]} for people who are free now and have held requests still waiting on them."""
+        due: dict[str, list] = {}
+        rows = self._all("SELECT n.owner_id, n.request_id FROM held_notices n JOIN requests r ON r.id = n.request_id "
+                         "WHERE r.status = 'pending' ORDER BY n.created", ())
+        for r in rows:
+            if r["owner_id"] in due or self.busy_until(r["owner_id"], now) is None:
+                due.setdefault(r["owner_id"], []).append(r["request_id"])
+        return due
+
+    def clear_notices(self, owner_id: str) -> None:
+        self._do("DELETE FROM held_notices WHERE owner_id = ?", (owner_id,))
+
     # --------------------------------------------------------------- tidying
 
     def tidy(self, now: float | None = None) -> dict:
@@ -526,7 +642,9 @@ class Accounts:
         counts = {}
         for name, sql, args in (("sessions", "DELETE FROM sessions WHERE expires < ?", (now,)),
                                 ("invites", "DELETE FROM invites WHERE expires < ? OR uses_left < 1", (now,)),
-                                ("requests", "DELETE FROM requests WHERE created < ?", (now - KEEP_REQUESTS_DAYS * DAY,))):
+                                ("requests", "DELETE FROM requests WHERE created < ?", (now - KEEP_REQUESTS_DAYS * DAY,)),
+                                ("notices", "DELETE FROM held_notices WHERE request_id NOT IN "
+                                            "(SELECT id FROM requests WHERE status = 'pending')", ())):
             counts[name] = self._do(sql, args).rowcount
         return counts
 
@@ -559,30 +677,39 @@ class Accounts:
                     "DELETE FROM requests WHERE owner_id = ? OR asker_id = ?"):
             self._do(sql, (user_id, user_id))
         for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
+                              ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_people", "user_id"),
                               ("invites", "created_by"), ("identities", "user_id")):
             self._do(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
         self._do("DELETE FROM users WHERE id = ?", (user_id,))
         return {"deleted_teams": deleted, "passed_on": passed}
 
+    CHATS = {"slack": "Slack", "msteams": "Microsoft Teams"}
+
     def link_slack(self, slack_user_id: str, into_id: str) -> dict:
-        """Make someone's Slack account and their web account one: the Slack account's teams, notes, rules
-        and requests move to the web account, and the Slack account is gone."""
-        if slack_user_id == into_id:
+        return self.link_chat(slack_user_id, into_id, "slack")
+
+    def link_chat(self, chat_user_id: str, into_id: str, provider: str) -> dict:
+        """Make someone's Slack or Teams account and their web account one: its teams, notes, rules and
+        requests move to the web account, and the chat-only account is gone."""
+        if chat_user_id == into_id:
             return self.user(into_id)
+        name = self.CHATS[provider]
         mine = self.user(into_id)
-        slack = self.user(slack_user_id)
-        if not mine or not slack:
+        chat = self.user(chat_user_id)
+        if not mine or not chat:
             raise AccountError("Sign in again first.")
-        if not any(i["provider"] == "slack" for i in slack["identities"]) or \
-                any(i["provider"] in self.WEB_SIGN_INS for i in slack["identities"]):
-            raise AccountError("That Slack account is already linked to a WhoKnows account.")
-        if any(i["provider"] == "slack" for i in mine["identities"]):
-            raise AccountError("Your account already has a Slack account linked. Unlink it first.")
-        a, b = slack_user_id, into_id
+        if not any(i["provider"] == provider for i in chat["identities"]) or \
+                any(i["provider"] in self.WEB_SIGN_INS for i in chat["identities"]):
+            raise AccountError(f"That {name} account is already linked to a WhoKnows account.")
+        if any(i["provider"] == provider for i in mine["identities"]):
+            raise AccountError(f"Your account already has a {name} account linked. Unlink it first.")
+        a, b = chat_user_id, into_id
         for table, column in (("members", "user_id"), ("notes", "user_id"), ("prefs", "user_id"),
                               ("rules", "owner_id"), ("rules", "viewer"), ("requests", "owner_id"),
                               ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
-                              ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by")):
+                              ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by"),
+                              ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_tenants", "installed_by"),
+                              ("ms_people", "user_id")):
             # Where both accounts had a row (the same team, say), the web account's stays.
             self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
         self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "
@@ -602,6 +729,8 @@ class Accounts:
         if provider in self.WEB_SIGN_INS and len(web) <= 1:
             raise AccountError("That's your only way to sign in. Add another first, or delete your account.")
         self._do("DELETE FROM identities WHERE user_id = ? AND provider = ?", (user_id, provider))
+        if provider == "msteams":  # nothing goes to that Teams chat anymore
+            self._do("DELETE FROM ms_people WHERE user_id = ?", (user_id,))
         for team in self.teams_of(user_id):
             self._touch(team["id"])  # their commits may have been found by that sign-in's email
         return self.user(user_id)

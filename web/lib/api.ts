@@ -26,7 +26,7 @@ export type Answer = {
   who: { person: string; level: string; why: string }[];
   quotes: { person: string; text: string }[];
   notified: number;
-  waiting: { person: string; request: string }[];
+  waiting: { person: string; request: string; busy_until?: number }[];
 };
 export type Notes = { text: string; updated: number | null; max: number };
 export type Sharing = { default: "share" | "ask"; always: { id: string; name: string }[] };

@@ -518,3 +518,60 @@ class ServerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BusyTests(EmailTests):
+    """Maya can be busy. Requests then wait for her, and she gets one digest when she's free."""
+
+    def setUp(self):
+        self.clock = Clock()
+        self.clock.t = time.time()
+        super().setUp()
+        self.app.now = self.clock
+
+    def test_busy_holds_the_email_and_the_digest_comes_after(self):
+        self.assertEqual(self.maya.go("POST", "/api/me/busy", {"minutes": 60}).body["busy_until"], self.clock.t + 3600)
+        waiting = self.ask()["waiting"]
+        self.assertEqual(waiting[0]["busy_until"], self.clock.t + 3600)  # Sam sees when she's free
+        self.app.tick()
+        self.assertEqual(self.mail.sent, [])
+        self.clock.t += 3601
+        self.app.tick()
+        self.assertEqual(len(self.mail.sent), 1)
+        self.assertIn("1 request waited", self.mail.sent[0]["subject"])
+        self.assertIn("/answer/", self.mail.sent[0]["text"])
+        self.app.tick()  # sent once
+        self.assertEqual(len(self.mail.sent), 1)
+
+    def test_answered_while_busy_is_left_out_of_the_digest(self):
+        self.maya.go("POST", "/api/me/busy", {"minutes": 30})
+        self.ask()
+        rid = self.maya.go("GET", f"{self.team}/requests").body["for_you"][0]["id"]
+        self.maya.go("POST", f"{self.team}/requests/{rid}", {"choice": "deny"})
+        self.maya.go("POST", "/api/me/busy", {"minutes": 0})
+        self.app.tick()
+        self.assertEqual(self.mail.sent, [])
+
+    def test_quiet_hours_wrap_midnight_and_bad_ones_are_refused(self):
+        self.maya.go("POST", "/api/me/busy", {"quiet": {"from": "18:00", "to": "09:00", "tz": "UTC"}})
+        self.clock.t = self.clock.t - self.clock.t % 86400 + 2 * 3600  # 02:00 UTC today
+        self.assertEqual(self.accounts.busy_until(self.maya_id(), self.clock.t), self.clock.t + 7 * 3600)
+        self.clock.t += 12 * 3600  # 14:00
+        self.assertIsNone(self.accounts.busy_until(self.maya_id(), self.clock.t))
+        for bad in ({"from": "25:00", "to": "09:00", "tz": "UTC"}, {"from": "09:00", "to": "09:00", "tz": "UTC"},
+                    {"from": "18:00", "to": "09:00", "tz": "Mars/Base"}):
+            self.assertEqual(self.maya.go("POST", "/api/me/busy", {"quiet": bad}).status, 400)
+        self.assertEqual(self.maya.go("POST", "/api/me/busy", {"minutes": 15 * 24 * 60}).status, 400)
+
+    def test_deleting_the_account_deletes_busy_settings(self):
+        me = self.maya_id()
+        self.maya.go("POST", "/api/me/busy", {"minutes": 60})
+        self.ask()
+        self.accounts.delete_user(me)
+        self.assertEqual(self.accounts.busy(me)["busy_until"], None)
+        self.assertEqual(self.accounts.notices_due(self.clock.t + 99999), {})
+
+    def maya_id(self):
+        return self.maya.go("GET", "/api/me").body["user"]["id"]
+
+    # the email tests above still pass for someone who isn't busy
