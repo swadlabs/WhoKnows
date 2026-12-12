@@ -57,41 +57,41 @@ class RealTimeLiveTests(unittest.TestCase):
             return Live(journal=j, real_time=self.real)
 
     def test_the_night_starts_at_the_real_time(self):
-        live = self.live(at("01:07"))
-        self.assertEqual(clock.fmt(live.net.t), "1:07 AM")
+        live = self.live(at("09:07"))
+        self.assertEqual(clock.fmt(live.net.t), "9:07 AM")
 
     def test_the_clock_moves_on_its_own_and_people_wake_on_time(self):
-        live = self.live(at("01:07"))
-        live.handle("user-o", "seat omar", now=at("01:08"))
+        live = self.live(at("09:07"))
+        live.handle("user-o", "seat omar", now=at("09:08"))
         live.out.clear()
-        live.tick(now=at("07:01"))
+        live.tick(now=at("15:01"))
         self.assertTrue(live.net.agents["omar"].awake())
-        self.assertTrue(any(o.to == "user-o" and "Good morning" in o.text for o in live.out))
+        self.assertTrue(any(o.to == "user-o" and "Welcome back" in o.text for o in live.out))
 
     def test_nobody_can_move_a_real_clock(self):
-        live = self.live(at("01:07"))
-        live.handle("user-a", "seat nina", now=at("01:08"))
-        self.assertIn("real time", live.handle("user-a", "skip to 7:00", now=at("01:09")))
+        live = self.live(at("09:07"))
+        live.handle("user-a", "seat nina", now=at("09:08"))
+        self.assertIn("real time", live.handle("user-a", "skip to 7:00", now=at("09:09")))
 
     def test_a_quiet_hour_doesnt_start_a_real_teams_day_over(self):
-        live = self.live(at("01:07"))
-        live.handle("user-a", "seat nina", now=at("01:08"))
-        live.handle("user-a", "status", now=at("03:00"))
+        live = self.live(at("09:07"))
+        live.handle("user-a", "seat nina", now=at("09:08"))
+        live.handle("user-a", "status", now=at("11:00"))
         self.assertEqual(live.seats, {"nina": "user-a"})
 
     def test_a_restart_keeps_the_real_start_and_sends_what_was_missed(self):
-        first = self.live(at("01:07"), journal=True)
-        first.handle("user-o", "seat omar", now=at("01:08"))
-        first.handle("user-n", "seat nina", now=at("01:09"))
-        first.handle("user-n", "who knows the payments code?", now=at("01:10"))
+        first = self.live(at("09:07"), journal=True)
+        first.handle("user-o", "seat omar", now=at("09:08"))
+        first.handle("user-n", "seat nina", now=at("09:09"))
+        first.handle("user-n", "who knows the payments code?", now=at("09:10"))
 
-        # The bot is down from 1:10 to 7:05. When it comes back, the night is the same one, and Omar's
-        # 7:00 AM summary, which nobody sent while it was down, is waiting to go out.
-        again = self.live(at("07:05"), journal=True)
+        # The bot is down from 9:10 AM to 3:05 PM. When it comes back, the day is the same one, and Omar's
+        # 3:00 PM summary, which nobody sent while it was down, is waiting to go out.
+        again = self.live(at("15:05"), journal=True)
         self.assertEqual(again.start, first.start)
         self.assertEqual(again.seats, first.seats)
-        self.assertEqual(clock.fmt(again.net.t), "7:05 AM")
-        self.assertTrue(any(o.to == "user-o" and "while you slept" in o.text for o in again.out))
+        self.assertEqual(clock.fmt(again.net.t), "3:05 PM")
+        self.assertTrue(any(o.to == "user-o" and "while you were busy" in o.text for o in again.out))
 
 
 if __name__ == "__main__":

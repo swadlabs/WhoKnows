@@ -54,7 +54,7 @@ class Out:
 
 
 class Live:
-    START = "01:07"
+    START = "09:07"
     QUIET = 20 * 60   # seconds of silence before the night starts over for whoever comes next
     BUSY = 10 * 60    # someone who wrote this recently is still playing
 
@@ -177,10 +177,10 @@ class Live:
                 agent = self.net.agents[pid]
                 if s["state"] == "asleep":
                     self.out.append(Out("dm", self.seats[pid],
-                                        f"It's {s['time']} in the demo and {self.name(pid)} is asleep now. "
-                                        f"Your agent won't wake you. It holds everything until {agent.wakes_at()}."))
+                                        f"It's {s['time']} in the demo and {self.name(pid)} is {agent.away()} now. "
+                                        f"Your agent won't interrupt you. It holds everything until {agent.wakes_at()}."))
                 else:
-                    self.out.append(Out("dm", self.seats[pid], f"Good morning. It's {s['time']} in the demo."))
+                    self.out.append(Out("dm", self.seats[pid], f"Welcome back. It's {s['time']} in the demo."))
 
     def board_text(self, parts) -> str:
         rows = []
@@ -196,8 +196,8 @@ class Live:
         mine = self.seat_of(user)
         taken = [f"{self.name(p)}{' (you)' if p == mine else ''}" for p in self.net.order if p in self.seats]
         free = [self.name(p) for p in self.net.order if p not in self.seats]
-        return (f"It's {clock.fmt(self.net.t)} in the demo. Demo day starts at 9:00 AM.\n"
-                f"Awake: {', '.join(awake) or 'nobody'}. Asleep: {', '.join(asleep) or 'nobody'}.\n"
+        return (f"It's {clock.fmt(self.net.t)} in the demo. The client demo is at 5:00 PM.\n"
+                f"Free: {', '.join(awake) or 'nobody'}. Busy: {', '.join(asleep) or 'nobody'}.\n"
                 f"Taken by real people: {', '.join(taken) or 'none yet'}. Free seats: {', '.join(free) or 'none'}.")
 
     # ------------------------------------------------------- questions
@@ -244,7 +244,7 @@ class Live:
             del self.seats[old]
         self.seats[person] = user
         agent = self.net.agents[person]
-        state = "awake" if agent.awake() else f"asleep until {agent.wakes_at()}"
+        state = "free" if agent.awake() else f"{agent.away()} until {agent.wakes_at()}"
         return (f"You're {agent.person['name']} ({agent.person['role']}). It's {clock.fmt(self.net.t)} in the demo "
                 f"and you're {state}. Your agent works for you from now on. Say help to see what you can ask it.")
 
@@ -252,10 +252,10 @@ class Live:
         if self.real_time is not None:
             return "This team runs on the real time, so the clock can't be moved."
         if not clock.valid(hhmm):
-            return "That isn't a time on a clock. Try: skip to 7:00"
+            return "That isn't a time on a clock. Try: skip to 3:00"
         t = clock.parse(hhmm)
         if t <= self.net.t:
-            return f"Demo time only moves forward. It's {clock.fmt(self.net.t)}. Say reset to start the night over."
+            return f"Demo time only moves forward. It's {clock.fmt(self.net.t)}. Say reset to start the day over."
         self.net.advance_to(t)
         done = f"It's now {clock.fmt(t)} in the demo."
         if user is None:
@@ -333,7 +333,7 @@ class Live:
         self.seats.clear()
         self.last_seen.clear()
         self.reset()
-        return "It had been quiet for a while, so the night started over at 1:07 AM and every seat is free again."
+        return "It had been quiet for a while, so the day started over at 9:07 AM and every seat is free again."
 
     def _handle(self, user, text: str, others_playing: bool = False) -> str | None:
         me = self.seat_of(user)
@@ -349,10 +349,10 @@ class Live:
             return self.board_text(self.net.board_snapshot())
         if act == "reset":
             if others_playing:
-                return ("Someone else is playing right now, so I won't restart the night under them. "
+                return ("Someone else is playing right now, so I won't restart the day under them. "
                         "It starts over on its own after 20 quiet minutes.")
             self.reset()
-            return "Started the night over at 1:07 AM. Everyone kept their seat."
+            return "Started the day over at 9:07 AM. Everyone kept their seat."
         if act == "clock":
             return self.move_clock(a["before"], user)
         if act == "check":
@@ -389,11 +389,11 @@ class Live:
         elif act == "change":
             agent.request_change(a["person"], a["path"], a.get("recipe") or "", a.get("intent") or text)
         elif act == "time":
-            agent.request_time(a["person"], a.get("minutes") or 10, a.get("before") or "09:00", a.get("about") or text)
+            agent.request_time(a["person"], a.get("minutes") or 10, a.get("before") or "17:00", a.get("about") or text)
         elif act == "claim":
             part = next((p for p in self.net.parts if p["id"] == a.get("part")), None)
             if part is None:
-                return "Which part are you doing? Say it like: i'm doing the readme tonight."
+                return "Which part are you doing? Say it like: i'm doing the readme today."
             agent.card.claims.append(Claim(part["id"], "claims", f"said they're doing {a.get('detail', part['name'])}"))
             return f"Got it. Your agent will put you down for the {part['name']} at the next board check."
         else:

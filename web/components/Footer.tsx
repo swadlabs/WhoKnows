@@ -63,7 +63,7 @@ export default function Footer() {
       <FooterMark className={s.mark} />
       <div className={s.bottom}>
         <span className={s.demo}>
-          <span className={s.demoClock}>9:00 AM</span> The demo is on.
+          <span className={s.demoClock}>5:00 PM</span> The demo is on.
         </span>
         <span>By Aadharsh Arunn and Swayam Vinod Sugandhi</span>
         <span>Type: Bebas Neue, Geist, Geist Mono, Instrument Serif, Departure Mono</span>
