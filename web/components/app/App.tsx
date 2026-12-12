@@ -539,7 +539,9 @@ function Result({ answer }: { answer: Answer }) {
         <div key={w.request} className={s.waiting}>
           <span className={s.kickPop}>Waiting on {w.person}</span>
           <p>
-            {w.person}&apos;s agent asks them before quoting their commits. Their words show up under Requests when they say yes.
+            {w.person}&apos;s agent asks them before quoting their commits.
+            {w.busy_until ? ` They're busy until ${clock(w.busy_until)}, so it reaches them then.` : ""} Their words show up under
+            Requests when they say yes.
           </p>
         </div>
       ))}
@@ -789,6 +791,7 @@ function SharingTab({ id }: { id: string }) {
         </p>
       )}
       <NotesForm id={id} />
+      <BusyForm />
       <EmailToggle />
       <fieldset className={s.fieldset}>
         <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits and notes</legend>
@@ -898,6 +901,113 @@ function NotesForm({ id }: { id: string }) {
         </span>
       </div>
     </form>
+  );
+}
+
+type Busy = { quiet: { from: string; to: string; tz: string } | null; busy_until: number | null };
+
+/** A time as this browser shows it: "3:12 PM". Seconds since 1970, like the API sends. */
+function clock(seconds: number) {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// Requests wait while you're busy, then come together in one message. The setting covers all your teams.
+function BusyForm() {
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [from, setFrom] = useState("18:00");
+  const [to, setTo] = useState("09:00");
+  const [error, setError] = useState("");
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+  useEffect(() => {
+    call<Busy>("GET", "/api/me/busy")
+      .then((b) => {
+        setBusy(b);
+        if (b.quiet) {
+          setFrom(b.quiet.from);
+          setTo(b.quiet.to);
+        }
+      })
+      .catch((e) => setError(message(e)));
+  }, []);
+
+  const save = async (body: object) => {
+    setError("");
+    try {
+      setBusy(await call<Busy>("POST", "/api/me/busy", body));
+      return true;
+    } catch (e) {
+      setError(message(e));
+      return false;
+    }
+  };
+  // Minutes left in today, in this browser's time, for "Rest of today".
+  const restOfDay = () => {
+    const now = new Date();
+    return Math.max(1, Math.ceil((new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime() - now.getTime()) / 60000));
+  };
+
+  if (!busy) return error ? <p className={s.error}>{error}</p> : null;
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>When you&apos;re busy</h2>
+      <p className={s.dim}>Requests for you wait, then come together in one message when you&apos;re free. Nothing is shared while they wait.</p>
+      {busy.busy_until ? (
+        <div className={s.line}>
+          <span className={s.strong}>Busy until {clock(busy.busy_until)}</span>
+          <button type="button" className="pill pill-ghost" onClick={() => save({ minutes: 0 })}>
+            I&apos;m free now
+          </button>
+        </div>
+      ) : (
+        <div className={s.row}>
+          {(
+            [
+              ["30 min", 30],
+              ["1 hour", 60],
+              ["2 hours", 120],
+              ["Rest of today", 0],
+            ] as [string, number][]
+          ).map(([label, minutes]) => (
+            <button key={label} type="button" className="pill pill-ghost" onClick={() => save({ minutes: minutes || restOfDay() })}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className={s.check}>
+        <input
+          type="checkbox"
+          checked={!!busy.quiet}
+          onChange={(e) => {
+            const quiet = e.target.checked ? { from, to, tz } : null;
+            setBusy({ ...busy, quiet }); // flips at once; save puts back what the server says
+            save({ quiet }).then((ok) => ok || setBusy(busy));
+          }}
+        />
+        <span className={s.stackTight}>
+          <span className={s.strong}>Quiet hours, every day</span>
+          <span className={s.dim}>Hold requests during these hours ({busy.quiet?.tz ?? tz}).</span>
+        </span>
+      </label>
+      {busy.quiet && (
+        <div className={s.row}>
+          <label className={s.stackTight}>
+            <span className={s.mono}>From</span>
+            <input className={`${s.field} ${s.time}`} type="time" value={from} onChange={(e) => setFrom(e.target.value)} onBlur={() => save({ quiet: { from, to, tz } })} />
+          </label>
+          <label className={s.stackTight}>
+            <span className={s.mono}>To</span>
+            <input className={`${s.field} ${s.time}`} type="time" value={to} onChange={(e) => setTo(e.target.value)} onBlur={() => save({ quiet: { from, to, tz } })} />
+          </label>
+        </div>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
