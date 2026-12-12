@@ -5,7 +5,7 @@ import s from "../privacy/privacy.module.css";
 
 export const metadata: Metadata = {
   title: "Terms: WhoKnows",
-  description: "The terms for using WhoKnows as we host it: the app, the API, and the Slack and Microsoft Teams apps.",
+  description: "The terms for using WhoKnows as we host it: the app, the API, the Slack and Microsoft Teams apps, and the MCP server.",
 };
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
@@ -22,7 +22,7 @@ export default function Terms() {
         {LEGAL_DRAFT ? "Draft · " : ""}Last updated {LEGAL.updated}
       </p>
       <p className={s.lede}>
-        These terms are for using WhoKnows as we host it: the app, the API, and the Slack and Microsoft Teams apps. By signing in or adding one of those apps, you agree to
+        These terms are for using WhoKnows as we host it: the app, the API, the Slack and Microsoft Teams apps, and the MCP server. By signing in or adding one of those apps, you agree to
         them. The code itself is open source under the MIT license, which covers running it yourself.
       </p>
 
