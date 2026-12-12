@@ -41,7 +41,7 @@ class AnswerTests(TeamCase):
     def test_quotes_are_tracked_so_later_edits_reach_whoever_read_them(self):
         self.a["nina"].ask_question(QUESTION, people=["omar"])
         self.assertIn(("omar", "docs/payments-api.md"), self.a["nina"].quotes)
-        self.net.advance_to(clock.parse("07:00"))
+        self.net.advance_to(clock.parse("15:00"))
         self.a["omar"].edit_own("docs/payments-api.md", "notes_idempotency", "Note the fix")
         self.assertIn("nina", self.steps("commit")[-1]["to"])
 
@@ -63,10 +63,10 @@ class AnswerTests(TeamCase):
 
     def test_a_passed_on_question_waits_for_a_sleeping_owner(self):
         handed = self.a["nina"].pass_on("is the 409 new?", people=["omar"])
-        self.assertEqual(handed, [("omar", "around 7:00 AM")])
+        self.assertEqual(handed, [("omar", "around 3:00 PM")])
         self.assertEqual(self.steps("phone", person="omar"), [])  # asleep: it waits for his morning summary
         self.assertTrue(any("is the 409 new?" in d for d in self.a["omar"].digest))
-        self.assertIn("who will see it around 7:00 AM", self.phone_texts("nina")[-1])
+        self.assertIn("who will see it around 3:00 PM", self.phone_texts("nina")[-1])
 
     def test_a_passed_on_question_goes_to_the_best_match_only(self):
         self.a["nina"].find_who_knows("checkout fails. who knows the payments code?")
@@ -77,7 +77,7 @@ class AnswerTests(TeamCase):
 
 
 class BusFactorTests(TeamCase):
-    start = "01:30"
+    start = "09:30"
 
     def test_parts_the_demo_needs_get_a_backup_when_one_person_knows_them(self):
         for who in ("nina", "theo"):
@@ -108,7 +108,7 @@ class ReceiptTests(TeamCase):
         self.a["nina"].find_who_knows("checkout fails. who knows the payments code?")
         self.a["nina"].ask_question(QUESTION)
         self.assertEqual(self.steps("phone", person="omar"), [])  # nothing reaches him overnight
-        self.net.advance_to(clock.parse("07:00"))
+        self.net.advance_to(clock.parse("15:00"))
         receipts = [s["text"] for s in self.steps("phone", person="omar") if s.get("tone") == "receipts"]
         self.assertEqual(len(receipts), 1)
         self.assertIn("told Nina's agent you own the Payments API", receipts[0])
@@ -118,7 +118,7 @@ class ReceiptTests(TeamCase):
     def test_tightening_makes_the_agent_ask_first_next_time(self):
         self.net.choices["omar_receipts"] = "tighten"
         self.a["nina"].ask_question(QUESTION, people=["omar"])
-        self.net.advance_to(clock.parse("07:00"))
+        self.net.advance_to(clock.parse("15:00"))
         self.assertIn("docs/payments-api.md", self.a["omar"].policy.ask_first)
         r = self.a["nina"].fetch_from("omar", "payments")
         self.assertEqual(r["shared"], [])
@@ -130,12 +130,12 @@ class ReceiptTests(TeamCase):
 
 
 class TrustTests(TeamCase):
-    start = "01:35"
+    start = "09:35"
 
     def approve_first_fix(self):
         self.a["nina"].request_change("omar", "payments/charge.py", "idempotency_key",
                                       "Send the same Idempotency-Key on every retry")
-        self.net.advance_to(clock.parse("07:00"))  # Omar wakes, approves, and is offered trust
+        self.net.advance_to(clock.parse("15:00"))  # Omar wakes, approves, and is offered trust
         return self.a["omar"]
 
     def ask_for_docstring(self, who="nina"):
@@ -145,23 +145,23 @@ class TrustTests(TeamCase):
         omar = self.approve_first_fix()
         self.assertEqual(self.net.used["omar_fix"], "approve")
         self.assertEqual(self.net.used["omar_trust"], "yes")
-        self.assertEqual(omar.trust, [{"requester": "nina", "glob": "payments/*", "since": "7:00 AM"}])
+        self.assertEqual(omar.trust, [{"requester": "nina", "glob": "payments/*", "since": "3:00 PM"}])
 
     def test_small_changes_from_a_trusted_teammate_save_at_once_with_undo_offered(self):
         omar = self.approve_first_fix()
-        self.net.advance_to(clock.parse("07:50"))
+        self.net.advance_to(clock.parse("15:50"))
         self.assertEqual(self.ask_for_docstring()["status"], "auto")
         self.assertIn('"""Charge one order through the payment gateway."""', omar.ws.read("payments/charge.py"))
         commit = self.steps("commit")[-1]["card"]
         self.assertTrue(commit["by_rule"])
         self.assertEqual(self.net.used["omar_undo"], "keep")
-        self.assertIn("under the rule you set at 7:00 AM", self.steps("decision", key="omar_undo")[0]["prompt"])
+        self.assertIn("under the rule you set at 3:00 PM", self.steps("decision", key="omar_undo")[0]["prompt"])
 
     def test_undo_puts_the_file_back_and_tells_the_requester(self):
         self.net.choices["omar_undo"] = "undo"
         omar = self.approve_first_fix()
         before = omar.ws.read("payments/charge.py")
-        self.net.advance_to(clock.parse("07:50"))
+        self.net.advance_to(clock.parse("15:50"))
         self.ask_for_docstring()
         self.assertEqual(omar.ws.read("payments/charge.py"), before)
         undo = self.steps("commit")[-1]

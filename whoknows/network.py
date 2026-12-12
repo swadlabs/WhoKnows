@@ -61,7 +61,7 @@ def _reply_label(kind: str, reply: dict) -> str:
     if kind == "who_knows":
         word = {"no": "no", "owner": "owns it", "touched": "changed it recently",
                 "claims": "says it's theirs"}.get(reply.get("answer"), "no")
-        return word + (" (asleep)" if reply.get("status") else "")
+        return word + (f" ({reply['status'].split(' until ')[0]})" if reply.get("status") else "")
     if kind == "question":
         if reply.get("handed"):
             return "they'll see it " + (reply.get("eta") or "now")

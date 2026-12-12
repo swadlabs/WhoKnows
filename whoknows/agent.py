@@ -2,8 +2,9 @@
 
 It answers other agents for its person, shares only what its person's rules
 allow, and asks its person before anything that changes their files or spends
-their time. While its person sleeps it never wakes them: questions wait, and
-news goes into a morning summary.
+their time. While its person is busy or asleep it never interrupts them: questions
+wait, and news goes into one summary for when they're back. A person's "away" says
+why they're out ("on a client call"); without one, they're asleep.
 """
 
 from __future__ import annotations
@@ -142,6 +143,13 @@ class PersonalAgent:
                 return clock.fmt(clock.parse(e))
         return clock.fmt(self.net.t)
 
+    def away(self) -> str:
+        """Why my person isn't here right now, as it reads after their name: "asleep", "on a client call"."""
+        return self.person.get("away") or "asleep"
+
+    def _day(self) -> bool:
+        return bool(self.person.get("away"))
+
     def eta(self) -> str | None:
         return None if self.awake() else f"around {self.wakes_at()}"
 
@@ -186,15 +194,18 @@ class PersonalAgent:
 
     def wake(self) -> None:
         if self.alerts:
-            self.net.phone(self.id, "Heads up from last night:\n" + "\n".join(f"- {a}" for a in self.alerts),
+            self.net.phone(self.id, ("Heads up from while you were away:\n" if self._day() else "Heads up from last night:\n")
+                           + "\n".join(f"- {a}" for a in self.alerts),
                            tone="alert")
             self.alerts = []
         if self.digest:
-            self.net.phone(self.id, "While you were asleep:\n" + "\n".join(f"- {d}" for d in self.digest),
+            self.net.phone(self.id, ("While you were busy:\n" if self._day() else "While you were asleep:\n")
+                           + "\n".join(f"- {d}" for d in self.digest),
                            tone="digest")
             self.digest = []
         if self.receipts:
-            self.net.phone(self.id, "What I did for you while you slept, without asking:\n"
+            self.net.phone(self.id, ("What I did for you while you were busy, without asking:\n" if self._day() else
+                                     "What I did for you while you slept, without asking:\n")
                            + "\n".join(f"- {r}" for r in self.receipts), tone="receipts")
             self.receipts = []
             if self.shared_unasked:
@@ -233,7 +244,7 @@ class PersonalAgent:
             return {"answer": "no"}
         reply = {"answer": claim.level, "part": claim.part, "why": claim.why}
         if not self.awake():
-            reply["status"] = f"asleep until about {self.wakes_at()}"
+            reply["status"] = f"{self.away()} until about {self.wakes_at()}"
             part = self._part_name(claim.part)
             said = {"owner": f"you own the {part}", "touched": f"you worked on the {part} recently",
                     "claims": f"you're on the {part}"}[claim.level]
@@ -324,7 +335,7 @@ class PersonalAgent:
     def on_help(self, body, sender):
         who = self.name(sender)
         if not self.awake():
-            return {"status": "asleep", "eta": self.eta()}
+            return {"status": "asleep", "eta": self.eta(), "away": self.away()}
         minutes = int(body.get("minutes", 15))
         about = body.get("about", "")
         part = body.get("part")
@@ -499,7 +510,7 @@ class PersonalAgent:
         if not hits:
             self.tell("Nobody's agent knows of anyone working on that yet.")
             return []
-        lines = [f"{self.name(o)} {r['why']} ({r.get('status', 'awake')})." for o, r in hits]
+        lines = [f"{self.name(o)} {r['why']} ({r.get('status', 'free')})." for o, r in hits]
         rest = len(answers) - len(hits)
         skipped = len(everyone) - len(answers)
         self.tell(" ".join(lines) + (f" The other {rest} said no." if rest else "")
@@ -547,7 +558,7 @@ class PersonalAgent:
                 handed.append((other, r.get("eta")))
         if handed:
             self.tell(" ".join(f"I passed your question to {self.name(o)}"
-                               + (f", who will see it {eta}." if eta else ", who is awake.") for o, eta in handed))
+                               + (f", who will see it {eta}." if eta else ", who can see it now.") for o, eta in handed))
         return handed
 
     def fetch_from(self, owner: str, part: str, look_for=()) -> dict:
@@ -588,7 +599,9 @@ class PersonalAgent:
     def ask_for_help(self, helper: str, minutes: int, about: str, part: str | None = None) -> dict:
         r = self.net.send(self.id, helper, "help", {"minutes": minutes, "about": about, "part": part})
         if r.get("status") == "asleep":
-            self.tell(f"{self.name(helper)} is asleep until {r['eta']}. I didn't wake them.")
+            away = r.get("away") or "asleep"
+            self.tell(f"{self.name(helper)} is {away} until {r['eta']}. "
+                      + ("I didn't wake them." if away == "asleep" else "I didn't interrupt them."))
         return r
 
     def request_change(self, owner: str, path: str, intent_key: str, intent: str) -> dict:

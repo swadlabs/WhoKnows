@@ -46,7 +46,7 @@ class ModelRoutingTests(unittest.TestCase):
 
     def test_times_the_model_writes_are_read_or_fall_back_to_the_demo(self):
         for written, expected in (("9am", "09:00"), ("8:30 PM", "20:30"), ("08:15", "08:15"),
-                                  ("13pm", "09:00"), ("soon", "09:00"), (None, "09:00")):
+                                  ("13pm", "17:00"), ("soon", "17:00"), (None, "17:00")):
             with self.subTest(written=written):
                 a = self.parse({"action": "time", "person": "omar", "minutes": 10, "before": written})
                 self.assertEqual(a["before"], expected)
@@ -87,13 +87,13 @@ class ClockControlTests(unittest.TestCase):
         for typed in ("skip to 99", "skip to 13pm", "skip to 7:99", "skip to 30:00"):
             with self.subTest(typed=typed):
                 self.assertIn("isn't a time", self.live.handle("user-a", typed, now=1))
-                self.assertEqual(self.live.net.t, 67)
+                self.assertEqual(self.live.net.t, 547)
 
     def test_real_times_still_work(self):
         self.assertEqual(by_rules("skip to 7:45 am", "nina", TEAM)["before"], "07:45")
         self.assertEqual(by_rules("skip to 12 am", "nina", TEAM)["before"], "00:00")
-        self.live.handle("user-a", "skip to 7:00", now=1)
-        self.assertEqual(self.live.net.t, 420)
+        self.live.handle("user-a", "skip to 3:00", now=1)  # an afternoon: a bare 3 is 3 PM
+        self.assertEqual(self.live.net.t, 900)
 
 
 class ResetTests(unittest.TestCase):
@@ -102,12 +102,12 @@ class ResetTests(unittest.TestCase):
         live.handle("user-a", "seat omar", now=0)
         live.handle("user-b", "seat nina", now=0)
         live.handle("user-b", "ask omar's agent to send the same idempotency key on every retry in charge.py", now=1)
-        live.handle("user-a", "skip to 7:00", now=2)
+        live.handle("user-a", "skip to 3:00", now=2)
         first = set(live.pending)
         self.assertTrue(first)
         live.reset()
         live.handle("user-b", "ask omar's agent to send the same idempotency key on every retry in charge.py", now=3)
-        live.handle("user-a", "skip to 7:00", now=4)
+        live.handle("user-a", "skip to 3:00", now=4)
         self.assertTrue(live.pending)
         self.assertFalse(first & set(live.pending))
         stale = next(iter(first))

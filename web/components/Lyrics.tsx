@@ -171,7 +171,7 @@ export default function Lyrics({ recording, scenario, mine: own }: { recording: 
   useEffect(() => {
     const h = glow.current;
     if (!h || !cur) return;
-    const target = 1 - 0.625 * Math.max(0, Math.min(1, (cur.t - 67) / (420 - 67)));
+    const target = 1 - 0.625 * Math.max(0, Math.min(1, (cur.t - 547) / (900 - 547)));
     if (reduced()) return void h.set({ tint: target });
     const v = { x: h.mood.tint ?? 1 };
     const tw = gsap.to(v, { x: target, duration: 1.2, ease: "power2.inOut", onUpdate: () => h.set({ tint: v.x }) });
