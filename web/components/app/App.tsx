@@ -75,6 +75,9 @@ export default function App() {
       if (join) sessionStorage.setItem(JOIN_KEY, join); // kept through the trip to the sign-in provider
       if (link) sessionStorage.setItem(LINK_KEY, link);
     } catch {}
+    if (url.searchParams.has("private")) setTab("team"); // back from installing the GitHub App
+    url.searchParams.delete("private");
+    url.searchParams.delete("tab");
     url.searchParams.delete("wk_code");
     url.searchParams.delete("join");
     url.searchParams.delete("link_slack");
@@ -706,7 +709,10 @@ function People({
           <ul className={s.list}>
             {info.connections.map((c) => (
               <li key={c.id} className={s.line}>
-                <span className={s.path}>{c.ref}</span>
+                <span className={s.stackTight}>
+                  <span className={s.path}>{c.ref}</span>
+                  {c.kind === "github-app" && <span className={s.mono}>private · through the GitHub App · read-only</span>}
+                </span>
                 {(owner || c.added_by === me.user.id) && (
                   <button type="button" className={s.textButton} disabled={busy} onClick={() => act(() => call("DELETE", `/api/teams/${id}/connections/${c.id}`))}>
                     Disconnect
@@ -736,6 +742,7 @@ function People({
             </div>
           </form>
         </section>
+        {info.private_repos && <PrivateRepos id={id} info={info} owner={owner} onChange={onChange} />}
       </div>
       <button
         type="button"
@@ -754,6 +761,101 @@ function People({
         Leave this team
       </button>
     </div>
+  );
+}
+
+// Private repos come through WhoKnows' GitHub App: the owner installs it on GitHub for just the repos they pick,
+// comes back here, and connects one. The app can only read them.
+function PrivateRepos({ id, info, owner, onChange }: { id: string; info: TeamInfo; owner: boolean; onChange: () => Promise<void> }) {
+  const [repos, setRepos] = useState<string[] | null>(null);
+  const [pick, setPick] = useState("");
+  const [state, setState] = useState<"" | "going" | "connecting" | "done">("");
+  const [error, setError] = useState("");
+  const installed = (info.installations ?? []).map((i) => i.account);
+
+  useEffect(() => {
+    if (!owner || installed.length === 0) return;
+    call<{ repos: string[] }>("GET", `/api/teams/${id}/github/repos`)
+      .then((r) => {
+        setRepos(r.repos);
+        setPick(r.repos[0] ?? "");
+      })
+      .catch((e) => setError(message(e)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, owner, installed.join()]);
+
+  const install = async () => {
+    setState("going");
+    setError("");
+    try {
+      const r = await call<{ url: string }>("POST", `/api/teams/${id}/github/install`);
+      location.assign(r.url); // to GitHub; it sends you back here
+    } catch (e) {
+      setError(message(e));
+      setState("");
+    }
+  };
+
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>Private repos</h2>
+      {!owner ? (
+        <p className={s.dim}>Only the team&apos;s owners can connect private repos.</p>
+      ) : (
+        <>
+          {repos && repos.length > 0 && (
+            <form
+              className={s.stackTight}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setState("connecting");
+                setError("");
+                try {
+                  await call("POST", `/api/teams/${id}/connections`, { repo: pick });
+                  setRepos(repos.filter((r) => r !== pick));
+                  setPick(repos.find((r) => r !== pick) ?? "");
+                  setState("done");
+                  await onChange();
+                } catch (err) {
+                  setError(message(err));
+                  setState("");
+                }
+              }}
+            >
+              <label htmlFor="private-repo" className={s.label}>
+                Installed on {installed.join(", ")}. Which repo should the agents know?
+              </label>
+              <div className={s.row}>
+                <select id="private-repo" className={s.field} value={pick} onChange={(e) => setPick(e.target.value)}>
+                  {repos.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="pill pill-primary" disabled={!pick || state === "connecting"}>
+                  Connect
+                </button>
+              </div>
+            </form>
+          )}
+          {state === "done" && <p className={s.dim}>Connected. The agents learn from it the next time someone asks.</p>}
+          <p className={s.dim}>
+            {installed.length
+              ? "To add more, or take some away, change which repos the app has on GitHub. Uninstalling it takes them all away."
+              : "Install the WhoKnows GitHub App on the account or organization that owns them, and pick only the repos you want. It can read their code and commit messages, nothing else, and never change them."}
+          </p>
+          <button type="button" className="pill pill-ghost" disabled={state === "going"} onClick={install} style={{ alignSelf: "flex-start" }}>
+            {installed.length ? "Add repos on GitHub" : "Connect private repos"}
+          </button>
+        </>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 

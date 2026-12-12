@@ -35,6 +35,9 @@ own agent (members.py).
     POST   /api/me/busy                        {"quiet": {"from": "18:00", "to": "09:00", "tz": "..."} | null, "minutes": n}
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
+    POST   /api/teams/<id>/github/install      owners: a link to install the GitHub App, for private repos
+    GET    /api/teams/<id>/github/repos        owners: private repos the team's installations can read, not yet connected
+    GET    /github/setup                       back from installing it (github_app.py); POST /github/webhook
     GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
     POST   /teams/messages                     everything Microsoft Teams sends the bot (msteams.py)
     GET    /answer/<token>?choice=once         the page an email's link opens: one button to confirm
@@ -102,6 +105,7 @@ from .auth import SignIn, SignInError
 from .members import MemberTeam
 from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
 from .seal import Seal, SealError
+from .github_app import GitHubApp, GitHubAppError
 from .slack import Slack
 from .msteams import MicrosoftTeams
 from .sources import GitHub, SourceError
@@ -193,12 +197,13 @@ class App:
     def __init__(self, accounts: Accounts, signin: SignIn, base_url: str, source_for=None, now=time.time,
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
-                 app_url: str | None = None, teams_env: dict | None = None, teams_fetch=None):
+                 app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
+                 teams_env: dict | None = None, teams_fetch=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
         self.secure = self.base_url.startswith("https://")
-        self.source_for = source_for or (lambda c: GitHub(c["ref"]))
+        self.source_for = source_for  # tests hand in their own; otherwise _source below
         self.now = now
         self.limits = limits or Limits(now=now)
         self.allow = allow or set()
@@ -208,6 +213,7 @@ class App:
         self.background = background  # send email on its own thread, so asking never waits on it
         self.app_url = app_url or None  # the web app's page, for links sent from Slack
         self._tidied = 0.0
+        self.gh_app = GitHubApp(env=gh_app_env or {}, fetch=gh_app_fetch, now=now)  # private repos; off without its keys
         self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
         self.teams = MicrosoftTeams(self, env=teams_env or {}, fetch=teams_fetch, background=background, now=lambda: self.now())
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
@@ -263,6 +269,10 @@ class App:
                                      ("Access-Control-Max-Age", "600")])
         url = urllib.parse.urlsplit(target)
         path, query = url.path, dict(urllib.parse.parse_qsl(url.query))
+        if path == "/github/setup" and method == "GET":  # back from installing the GitHub App
+            return self._github_setup(query)
+        if path == "/github/webhook" and method == "POST":  # GitHub signs these
+            return self._github_webhook(headers, body)
         if path.startswith("/slack/"):  # Slack signs its own requests, as forms or JSON
             return self.slack.handle(method, path, query, headers, body)
         if path.startswith("/teams/"):  # Teams sends a Bot Framework token with each one
@@ -365,6 +375,21 @@ class App:
                 return _slow_down(wait)
             return _json(200, self.accounts.join(str(data.get("code", "")), me["id"]))
 
+        m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})/github/install", path)
+        if m and method == "POST":  # an owner asks for a link to install the GitHub App, for private repos
+            if not self.gh_app.on:
+                return _error(404, "Private repos aren't set up on this server.")
+            if self.accounts.role(m.group(1), me["id"]) != "owner":
+                return _error(403, "Only the team's owners can add private repos.")
+            state = self.links.make(f"gh-install:{m.group(1)}", me["id"], seconds=15 * 60)
+            return _json(200, {"url": self.gh_app.install_url(state)})
+        m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})/github/repos", path)
+        if m and method == "GET":  # owners: the private repos the team's installations were given, to pick from
+            if self.accounts.role(m.group(1), me["id"]) != "owner":
+                return _error(403, "Only the team's owners can add private repos.")
+            connected = {c["ref"].lower() for c in self.accounts.connections(m.group(1))}
+            repos = [r for i in self.accounts.installations(m.group(1)) for r in self.gh_app.repos_of(i["installation_id"])]
+            return _json(200, {"repos": [r for r in repos if r.lower() not in connected]})
         m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})(/[a-z]+)?(?:/([cru]_[0-9a-f]{16}))?", path)
         if not m:
             return _error(404, "Nothing here.")
@@ -377,7 +402,9 @@ class App:
         if rest == "" and method == "GET":
             return _json(200, {"team": self.accounts.team(team_id), "you": role,
                                "members": self.accounts.members(team_id),
-                               "connections": self.accounts.connections(team_id)})
+                               "connections": self.accounts.connections(team_id),
+                               "private_repos": self.gh_app.on,
+                               "installations": [{"account": i["account"]} for i in self.accounts.installations(team_id)]})
         action = {"/invites": "invite", "/connections": "connect", "/ask": "ask",
                   "/sharing": "share", "/requests": "share", "/notes": "share"}.get(rest)
         if action and method in ("POST", "DELETE"):
@@ -387,7 +414,7 @@ class App:
             invite = self.accounts.invite(team_id, me["id"])
             return _json(201, {**invite, "link": f"{self.base_url}/join/{invite['code']}"})
         if rest == "/connections" and method == "POST" and not cid:
-            return _json(201, self.accounts.connect(team_id, me["id"], "github", data.get("repo", "")))
+            return _json(201, self.connect_repo(team_id, me["id"], data.get("repo", "")))
         if rest == "/connections" and method == "DELETE" and cid:
             self.accounts.disconnect(team_id, me["id"], cid)
             return _json(200, {"ok": True})
@@ -512,6 +539,48 @@ class App:
         else:
             send()
 
+    # ------------------------------------------------------- GitHub App
+
+    def _github_setup(self, query: dict) -> Reply:
+        """Back from installing the app. The installation only joins the team if GitHub says this person can get at it."""
+        safe = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
+        link = self.links.read(query.get("state", ""))
+        team_id = link["r"].removeprefix("gh-install:") if link and link["r"].startswith("gh-install:") else None
+        if not self.gh_app.on or not team_id or self.accounts.role(team_id, link["u"]) != "owner":
+            return Reply(400, page("That didn't work", "<p>Start again from WhoKnows, with Connect private repos.</p>"), safe)
+        if query.get("setup_action") == "request":
+            return Reply(200, page("Waiting on your organization",
+                                   "<p>An owner of the organization has to approve the install. Once they do, start again "
+                                   "from WhoKnows.</p>"), safe)
+        try:
+            mine = self.gh_app.installations_of(query.get("code", ""))
+            installation = int(query.get("installation_id", "0"))
+        except (GitHubAppError, ValueError) as e:
+            return Reply(400, page("That didn't work", f"<p>{html.escape(str(e))}</p>"), safe)
+        if installation not in mine:
+            return Reply(403, page("That isn't yours", "<p>GitHub says you can't get at that installation.</p>"), safe)
+        self.accounts.add_installation(team_id, installation, mine[installation], link["u"])
+        if self.app_url:  # back to the app, where the owner picks which repo to connect
+            back = f"{self.app_url}?team={urllib.parse.quote(team_id)}&tab=team&private=1"
+            return Reply(302, None, [("Location", back), *safe])
+        team = self.accounts.team(team_id)
+        return Reply(200, page("Private repos are ready", (
+            f"<p>{html.escape(team['name'])} can now connect private repos from <strong>{html.escape(mine[installation])}"
+            "</strong> that you gave the app, the same way as public ones: owner/name.</p><p>WhoKnows reads their commit "
+            "messages, which files changed, and CODEOWNERS. Nothing else.</p>")), safe)
+
+    def _github_webhook(self, headers: dict, body: bytes) -> Reply:
+        if not self.gh_app.on or not self.gh_app.verify(headers, body):
+            return Reply(401, {"error": "That isn't from GitHub."})
+        event = json.loads(body or b"{}")
+        if headers.get("x-github-event") == "installation" and event.get("action") in ("deleted", "suspend"):
+            installation = event.get("installation", {}).get("id")
+            if installation:
+                self.gh_app.forget(installation)
+                for team_id in self.accounts.drop_installation(installation):
+                    self.forget_team(team_id)
+        return Reply(200, {"ok": True})
+
     def _answer_page(self, method: str, token: str, query: dict, body: bytes) -> Reply:
         """Opening the link only shows the request; the button on the page answers it."""
         safe = [("X-Frame-Options", "DENY"), ("Referrer-Policy", "no-referrer")]
@@ -585,6 +654,35 @@ class App:
         result["waiting"] = waiting
         return result
 
+    def _source(self, team_id: str, connection: dict):
+        """Where a connected repo is read from. A private one only through this team's own installation."""
+        if self.source_for:
+            return self.source_for(connection)
+        if connection["kind"] == "github-app":
+            owner, _, name = connection["ref"].partition("/")
+            installation = self.accounts.installation_for(team_id, owner)
+            if installation is None:
+                raise SourceError(f"{connection['ref']} came through a GitHub App installation this team no longer has")
+            try:
+                return GitHub(connection["ref"], token=self.gh_app.repo_token(installation, name))
+            except GitHubAppError as e:
+                raise SourceError(str(e)) from None
+        return GitHub(connection["ref"])  # public: the server's own token reads public repos only
+
+    def connect_repo(self, team_id: str, user_id: str, repo: str) -> dict:
+        """Connect owner/repo: through the team's GitHub App installation for that owner if it has one
+        (and the app can see the repo), otherwise as a public repo."""
+        ref = str(repo or "").strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
+        owner, _, name = ref.partition("/")
+        installation = self.accounts.installation_for(team_id, owner) if self.gh_app.on and name else None
+        if installation is not None and self.accounts.role(team_id, user_id) is not None:
+            try:
+                self.gh_app.repo_token(installation, name)
+            except GitHubAppError as e:
+                raise AccountError(str(e)) from None
+            return self.accounts.connect(team_id, user_id, "github-app", ref)
+        return self.accounts.connect(team_id, user_id, "github", ref)
+
     def forget_team(self, team_id: str) -> None:
         """Drop a team's built agents, when its data is deleted."""
         with self._lock:
@@ -605,7 +703,7 @@ class App:
             for m in self.accounts.members(team_id):
                 logins, emails = self.accounts.handles(m["id"])
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
-            sources = [self.source_for(c) for c in self.accounts.connections(team_id)]
+            sources = [self._source(team_id, c) for c in self.accounts.connections(team_id)]
             team = MemberTeam(members, sources)
             if built:
                 built[2].close()
@@ -688,7 +786,7 @@ def main() -> int:
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
     mailer = mailer_from_env()
     app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
-              app_url=os.environ.get("WHOKNOWS_APP_URL"), teams_env=dict(os.environ))
+              app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ))
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
@@ -696,7 +794,8 @@ def main() -> int:
           f"{f'Only {len(allow)} people or domains may sign in.' if allow else 'Anyone may sign up.'}"
           f"{f' Web app: {web}.' if web else ''}"
           f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}"
-          f"{' Slack is on.' if app.slack.on else ''}{' Microsoft Teams is on.' if app.teams.on else ''}")
+          f"{' Slack is on.' if app.slack.on else ''}{' Microsoft Teams is on.' if app.teams.on else ''}"
+          f"{' Private repos are on (GitHub App).' if app.gh_app.on else ''}")
 
     def ticking():  # digests for people who were busy and are free now
         while True:

@@ -87,7 +87,8 @@ class GitHub:
             headers["Authorization"] = f"Bearer {self.token}"
         status, head, data = self.fetch(f"{self.API}/repos/{self.owner}/{self.name}{path}{query}", headers)
         if status == 404:
-            raise SourceError(f"no repo {self.owner}/{self.name}, or it's private (set GITHUB_TOKEN)")
+            raise SourceError(f"no repo {self.owner}/{self.name}, or it's private (on your own machine, set GITHUB_TOKEN; "
+                              "on a shared server, private repos come through its GitHub App)")
         if status in (403, 429) and str(head.get("X-RateLimit-Remaining", head.get("x-ratelimit-remaining"))) == "0":
             reset = head.get("X-RateLimit-Reset") or head.get("x-ratelimit-reset")
             when = datetime.fromtimestamp(int(reset), timezone.utc).strftime("%H:%M UTC") if reset else "later"

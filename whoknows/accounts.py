@@ -82,6 +82,9 @@ CREATE TABLE IF NOT EXISTS prefs (
 CREATE TABLE IF NOT EXISTS slack_workspaces (
     slack_team TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
     bot_token TEXT, installed_by TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS gh_installations (
+    team_id TEXT NOT NULL REFERENCES teams(id), installation_id INTEGER NOT NULL, account TEXT NOT NULL,
+    added_by TEXT NOT NULL, created REAL NOT NULL, PRIMARY KEY (team_id, installation_id));
 CREATE TABLE IF NOT EXISTS ms_tenants (
     tenant_id TEXT PRIMARY KEY, team_id TEXT NOT NULL REFERENCES teams(id), name TEXT NOT NULL,
     installed_by TEXT NOT NULL, created REAL NOT NULL);
@@ -268,7 +271,7 @@ class Accounts:
     def connect(self, team_id: str, user_id: str, kind: str, ref: str) -> dict:
         if self.role(team_id, user_id) is None:
             raise AccountError("You're not on that team.")
-        if kind != "github":
+        if kind not in ("github", "github-app"):
             raise AccountError("Only GitHub repos can be connected so far.")
         ref = str(ref or "").strip().removeprefix("https://github.com/").removesuffix(".git").strip("/")
         if not REPO.match(ref):
@@ -519,9 +522,40 @@ class Accounts:
         self._drop_team(team_id)
 
     def _drop_team(self, team_id: str) -> None:
-        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces", "ms_tenants"):
+        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces",
+                      "gh_installations", "ms_tenants"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
+
+    # ------------------------------------------------------ GitHub App
+
+    def add_installation(self, team_id: str, installation_id: int, account: str, user_id: str) -> None:
+        """Private repos of `account` may now be connected to this team, through that installation.
+        Only call this once GitHub has said this person can get at the installation (github_app.py)."""
+        self._do("INSERT OR REPLACE INTO gh_installations (team_id, installation_id, account, added_by, created) "
+                 "VALUES (?, ?, ?, ?, ?)", (team_id, int(installation_id), account, user_id, time.time()))
+        self._touch(team_id)
+
+    def installations(self, team_id: str) -> list[dict]:
+        return self._all("SELECT installation_id, account FROM gh_installations WHERE team_id = ? ORDER BY created",
+                         (team_id,))
+
+    def installation_for(self, team_id: str, owner: str) -> int | None:
+        """The installation this team may use for owner's repos, if it has one."""
+        row = self._one("SELECT installation_id FROM gh_installations WHERE team_id = ? AND lower(account) = lower(?)",
+                        (team_id, owner))
+        return row["installation_id"] if row else None
+
+    def drop_installation(self, installation_id: int) -> list[str]:
+        """Uninstalled or suspended on GitHub: no team may use it, and its private repos are disconnected.
+        Returns the teams it was on."""
+        rows = self._all("SELECT team_id, account FROM gh_installations WHERE installation_id = ?", (int(installation_id),))
+        for r in rows:
+            self._do("DELETE FROM connections WHERE team_id = ? AND kind = 'github-app' AND lower(ref) LIKE lower(?)",
+                     (r["team_id"], r["account"] + "/%"))
+            self._touch(r["team_id"])
+        self._do("DELETE FROM gh_installations WHERE installation_id = ?", (int(installation_id),))
+        return [r["team_id"] for r in rows]
 
     # ----------------------------------------------------------------- busy
 
