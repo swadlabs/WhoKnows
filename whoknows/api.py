@@ -34,6 +34,7 @@ own agent (members.py).
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
     POST   /api/teams/<id>/github/install      owners: a link to install the GitHub App, for private repos
+    GET    /api/teams/<id>/github/repos        owners: private repos the team's installations can read, not yet connected
     GET    /github/setup                       back from installing it (github_app.py); POST /github/webhook
     GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
     GET    /answer/<token>?choice=once         the page an email's link opens: one button to confirm
@@ -357,6 +358,13 @@ class App:
                 return _error(403, "Only the team's owners can add private repos.")
             state = self.links.make(f"gh-install:{m.group(1)}", me["id"], seconds=15 * 60)
             return _json(200, {"url": self.gh_app.install_url(state)})
+        m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})/github/repos", path)
+        if m and method == "GET":  # owners: the private repos the team's installations were given, to pick from
+            if self.accounts.role(m.group(1), me["id"]) != "owner":
+                return _error(403, "Only the team's owners can add private repos.")
+            connected = {c["ref"].lower() for c in self.accounts.connections(m.group(1))}
+            repos = [r for i in self.accounts.installations(m.group(1)) for r in self.gh_app.repos_of(i["installation_id"])]
+            return _json(200, {"repos": [r for r in repos if r.lower() not in connected]})
         m = re.fullmatch(r"/api/teams/(t_[0-9a-f]{16})(/[a-z]+)?(?:/([cru]_[0-9a-f]{16}))?", path)
         if not m:
             return _error(404, "Nothing here.")
@@ -502,6 +510,9 @@ class App:
         if installation not in mine:
             return Reply(403, page("That isn't yours", "<p>GitHub says you can't get at that installation.</p>"), safe)
         self.accounts.add_installation(team_id, installation, mine[installation], link["u"])
+        if self.app_url:  # back to the app, where the owner picks which repo to connect
+            back = f"{self.app_url}?team={urllib.parse.quote(team_id)}&tab=team&private=1"
+            return Reply(302, None, [("Location", back), *safe])
         team = self.accounts.team(team_id)
         return Reply(200, page("Private repos are ready", (
             f"<p>{html.escape(team['name'])} can now connect private repos from <strong>{html.escape(mine[installation])}"
