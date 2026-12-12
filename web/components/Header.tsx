@@ -5,7 +5,7 @@ import { gsap, reduced, scrollToEl } from "@/lib/motion";
 import { exit, move, reveal, T } from "@/lib/ease";
 import s from "./Header.module.css";
 
-import { ANCHOR_ALIASES, APP, APP_LIVE, DOCS, PRIVACY, REPO, SLACK_INSTALL, SLACK_LIVE, VIDEO } from "@/lib/links";
+import { ANCHOR_ALIASES, APP, APP_LIVE, DOCS, PRIVACY, REPO, SLACK_INSTALL, SLACK_LIVE, TERMS, VIDEO } from "@/lib/links";
 
 const LINKS = [
   { href: "#mission", label: "Play the demo" },
@@ -23,6 +23,7 @@ const OUT = [
   { href: DOCS, label: "Docs", out: true },
   { href: VIDEO, label: "Demo video", out: true },
   { href: PRIVACY, label: "Privacy", out: false },
+  { href: TERMS, label: "Terms", out: false },
 ];
 
 /** The fixed header: the wordmark and Menu, drawn in difference so it reads on paper, night and the field.

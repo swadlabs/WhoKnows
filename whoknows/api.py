@@ -108,6 +108,7 @@ SESSION_COOKIE = "wk_session"
 SIGNIN_COOKIE = "wk_signin"
 REBUILD_AFTER = 15 * 60  # a team's agents are rebuilt this often, so new commits show up
 HANDOFF_SECONDS = 60     # how long the web app has to trade its one-time code
+TIDY_EVERY = 60 * 60     # how often expired sign-ins, invites and old requests are deleted
 
 # How many times one person may do each thing, and in how many seconds.
 LIMITS = {
@@ -202,6 +203,7 @@ class App:
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
         self.app_url = app_url or None  # the web app's page, for links sent from Slack
+        self._tidied = 0.0
         self.slack = Slack(self, env=slack_env or {}, fetch=slack_fetch, background=background)  # off without its keys
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
         self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
@@ -237,6 +239,9 @@ class App:
 
     def handle(self, method: str, target: str, headers: dict, body: bytes = b"") -> Reply:
         headers = {k.lower(): v for k, v in headers.items()}
+        if self.now() - self._tidied > TIDY_EVERY:  # what has run out is deleted, at most once an hour
+            self._tidied = self.now()
+            self.accounts.tidy()
         reply = self._handle(method, target, headers, body)
         if self.web and headers.get("origin") == self.web:
             # The web app may read the answer. No Allow-Credentials: it signs in with a Bearer token,
