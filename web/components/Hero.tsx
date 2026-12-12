@@ -83,9 +83,9 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
           },
         });
 
-        // Seam A, the night falls (plan 9.2.5), after selectedbase's record: a night disc centred on the arrow grows
-        // with the scroll and rides up with the hero; nothing is pinned. Its scale is scrubbed with a slight trail,
-        // and the round edge stays visible until the hero has gone. The mission below starts in the same flat night.
+        // Seam A (plan 9.2.5), after selectedbase's record: a paper disc centred on the arrow grows with the scroll
+        // and rides up with the hero; nothing is pinned. Its scale is scrubbed with a slight trail, and the round
+        // edge stays visible until the hero has gone. The story below starts on the same paper: a working day.
         const disc = root.current?.querySelector<HTMLElement>("[data-night-disc]");
         const hero = root.current;
         const arrowEl = arrow.current;
@@ -114,15 +114,7 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
               onRefreshInit: place,
               onToggle: (st) => (disc.style.willChange = st.isActive ? "transform" : ""),
             },
-            // The header's ink turns as soon as the round edge passes under it. Read from the scrubbed tween's own
-            // updates, not the scroll's, because the scale trails the scroll.
-            onUpdate: () => {
-              const h = hero.getBoundingClientRect();
-              const r = (gsap.getProperty(disc, "scale") as number) * (disc.offsetWidth / 2);
-              const under = Math.hypot(innerWidth / 2 - (h.left + cx), 36 - (h.top + cy)) < r;
-              const tone = under ? "dark" : "light";
-              if (hero.dataset.tone !== tone) hero.dataset.tone = tone;
-            },
+            // The disc is paper now, like the field under the header, so the header's ink stays dark throughout.
           });
         }
 

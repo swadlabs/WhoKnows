@@ -22,7 +22,7 @@ Everyone on the team gets their own AI agent. **Your agent asks your team's agen
   <a href="https://discord.gg/NdTDPptqSs"><img src="docs/readme/btn-discord.png" alt="Try it in Discord" height="44"></a>
 </p>
 
-The demo is a made-up 10-person capstone team the night before demo day. Everything in it comes from running the real agents, and at five points you decide for a teammate. In Discord, DM the bot and say `seat nina`, and bring a friend to take Omar's seat. Every step, with the reply you should get, is in [Test it with the demo team](#test-it-with-the-demo-team).
+The demo is a made-up 10-person capstone team on demo day, with most of them busy. Everything in it comes from running the real agents, and at five points you decide for a teammate. In Discord, DM the bot and say `seat nina`, and bring a friend to take Omar's seat. Every step, with the reply you should get, is in [Test it with the demo team](#test-it-with-the-demo-team).
 
 **[Use it with your team](#use-it-with-your-team)** · **[Demo video (1:25)](https://youtu.be/fG9bHwREPaI)** · **[How it works](#how-the-agents-decide)** · **[In numbers](#in-numbers)** · **[Rogue agent](#when-an-agent-goes-rogue)** · **[Test it](#test-it-with-the-demo-team)** · **[Code](#run-it-yourself)** · **[Discord](https://discord.gg/NdTDPptqSs)** · [![tests](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml/badge.svg)](https://github.com/swadlabs/WhoKnows/actions/workflows/tests.yml)
 
@@ -48,22 +48,22 @@ The app is a client of the hosted API in [`whoknows/api.py`](whoknows/api.py). T
 
 ## The demo
 
-<a href="https://swadlabs.github.io/WhoKnows/next/#mission"><img src="docs/readme/demo.gif" alt="The demo on the website at 1:07 AM: Nina asks who knows the payments code, the question fans out to her teammates' agents, the answers come back quoted from Omar's and Theo's notes with their sources, and her request for Omar's draft is held until morning. Wake-ups and pings to people stay at 0." width="100%"></a>
+<a href="https://swadlabs.github.io/WhoKnows/next/#mission"><img src="docs/readme/demo.gif" alt="The demo on the website at 9:07 AM: Nina asks who knows the payments code, the question fans out to her teammates' agents, the answers come back quoted from Omar's and Theo's notes with their sources, and her request for Omar's draft is held until he's back. Interruptions and pings to people stay at 0." width="100%"></a>
 
 <sub>Recorded from the website. The demo replays a run of the real engine in this repo, and switches to the live engine, running in your browser, as soon as you leave the script. Each circle is a teammate's agent, and a muted bell marks someone who's busy.</sub>
 
-1:07 AM. A 10-person capstone team demos at 9:00 AM. Checkout fails after the card step, and Nina doesn't know who wrote the payments code.
+9:07 AM. A 10-person capstone team demos at 5:00 PM. Checkout fails after the card step, and Nina doesn't know who wrote the payments code.
 
-1. **Who knows.** Nina's agent asks all nine agents at once. Each checks only its own person's work: the team plan, the repo's CODEOWNERS file, recent commits, and what the person said they're doing. Two answer: Omar owns payments (asleep), and Theo changed the retry code yesterday at 4:12 PM. The other seven just say no.
-2. **Answers with sources.** Nina asks why a retry would get a 409. Omar's agent answers for him while he sleeps, quoting his shareable notes word for word and naming the file. Theo's agent quotes his note on the retry change. Together they point at the bug. Omar's draft fix waits for his yes, and his secrets never come up.
-3. **Asking first.** Theo is awake, but his agent asks him before offering his time.
-4. **No part rests on one person.** At the 1:30 AM team check, the agents compare who's doing what. They split the README between two people who both started it, find a volunteer for the demo video nobody owns, and notice that only Nina knows checkout and only Priya knows login. Ade and Lucas become backups, and their agents pull the shareable notes right away.
+1. **Who knows.** Nina's agent asks all nine agents at once. Each checks only its own person's work: the team plan, the repo's CODEOWNERS file, recent commits, and what the person said they're doing. Two answer: Omar owns payments (he's at a client's office until 3), and Theo changed the retry code yesterday at 4:12 PM. The other seven just say no.
+2. **Answers with sources.** Nina asks why a retry would get a 409. Omar's agent answers for him while he's out, quoting his shareable notes word for word and naming the file. Theo's agent quotes his note on the retry change. Together they point at the bug. Omar's draft fix waits for his yes, and his secrets never come up.
+3. **Asking first.** Theo is free, but his agent asks him before offering his time.
+4. **No part rests on one person.** At the 9:30 AM team check, the agents compare who's doing what. They split the README between two people who both started it, find a volunteer for the demo video nobody owns, and notice that only Nina knows checkout and only Priya knows login. Ade and Lucas become backups, and their agents pull the shareable notes right away.
 5. **Changes as requests.** Nina and Theo each ask Omar's agent to change the same lines of his file, in different ways. Nothing changes. Both wait for Omar.
-6. **7:00 AM.** Omar wakes up to a receipt of everything his agent did for him overnight, then a few short questions: which fix (he sees both diffs), whether to share his draft, and one shared slot for the three people who need him before 9. He picks Nina's fix, and his agent offers to let her small changes through next time.
+6. **3:00 PM.** Omar is back, to a receipt of everything his agent did for him while he was out, then a few short questions: which fix (he sees both diffs), whether to share his draft, and one shared slot for the three people who need him before 5. He picks Nina's fix, and his agent offers to let her small changes through next time.
 7. **Commits go only where they matter.** The change goes to Nina (she asked), Theo (he changed that code yesterday) and Ade (he tests checkout). The other six never see it. When Omar edits his notes, Nina's agent gets the change too, because those notes were quoted to her.
-8. **Trust that grows.** At 7:50 Nina asks for a one-line docstring. Omar said her small changes can go through, so it saves right away. He still gets the commit, with undo one tap away.
+8. **Trust that grows.** At 3:50 Nina asks for a one-line docstring. Omar said her small changes can go through, so it saves right away. He still gets the commit, with undo one tap away.
 
-At five points you decide for a teammate, and the rest of the night follows from what you picked. All 48 combinations are generated by the engine in this repo.
+At five points you decide for a teammate, and the rest of the day follows from what you picked. All 48 combinations are generated by the engine in this repo.
 
 ## Who needs this
 
@@ -73,10 +73,10 @@ It's for any group where the person who knows is often busy:
 
 - **Capstone and senior design.** Eight to twelve people, one demo day, and nobody remembers who wrote which part. That's the demo above.
 - **Small software teams.** "Who changed the API?" gets an answer from the agents, without a message to the whole channel.
-- **Hackathon teams.** Thirty-six hours, and half the team is asleep at any given moment. "Who changed the API?" gets an answer without waking anyone.
+- **Hackathon teams.** Thirty-six hours, and half the team is heads-down or asleep at any given moment. "Who changed the API?" gets an answer without interrupting anyone.
 - **Student orgs.** Officers graduate and take what they know with them. The backup check spots the parts only one person knows while there's still time to hand them over.
 - **Research labs.** "Which script made figure 3?" gets answered from a grad student's own notes, with the file named, even at 2 AM.
-- **Teams across time zones.** Online and international students work while their teammates sleep twelve hours away. The agent answers for the person who's asleep.
+- **Teams across time zones.** Online and international students work while their teammates sleep twelve hours away. The agent answers for the person who's offline.
 - **Course staff.** Who's grading question 3, where the rubric lives, and who can cover office hours, without a message to every TA.
 
 ## How the agents decide
@@ -95,9 +95,9 @@ Each agent works for one person and answers only for them. These rules are in th
 
 Secrets and personal folders are always in the last tier, whatever a person's own rules say. A **gate** sits under every agent: it re-reads every outgoing file from disk, re-applies the owner's rules, checks that every quote really appears in the file it names, refuses to pass along anyone else's files, and scans all text for things that look like keys. A tricked agent still can't get a private file past it.
 
-**Answer with sources.** A question goes to the people who know. Each agent answers for its person, even one who's asleep, by quoting their shareable notes word for word and naming the file. The gate checks every quote against the file on disk, so an agent can't invent one or quote a draft. If nothing written down answers it, the question goes to the single best match, at a decent hour.
+**Answer with sources.** A question goes to the people who know. Each agent answers for its person, even one who's busy or away, by quoting their shareable notes word for word and naming the file. The gate checks every quote against the file on disk, so an agent can't invent one or quote a draft. If nothing written down answers it, the question goes to the single best match, at a decent hour.
 
-**No part rests on one person.** The agents also count who knows each part the demo depends on. When it's only one person, a teammate who is awake and watches that code is asked to be the backup, and their agent pulls the shareable notes right away.
+**No part rests on one person.** The agents also count who knows each part the demo depends on. When it's only one person, a teammate who is free and watches that code is asked to be the backup, and their agent pulls the shareable notes right away.
 
 **Ask before acting.** An agent asks its person before giving away their time, before sharing anything not marked shareable, and before any change to their files. A change request is drafted on the owner's side and shown as an exact before and after, with red flags added in code: large deletions, anything that looks like a key, and requests to skip approval. **If they're busy or asleep, the question waits until they're free.** News goes into one summary, and anything done without asking goes on a receipt, with one tap to make it ask first next time. In all 48 branches, no phone lights up for someone asleep, and a test checks it.
 
@@ -116,19 +116,19 @@ sequenceDiagram
     actor Nina
     participant NA as Nina's agent
     participant All as 9 teammates' agents
-    participant OA as Omar's agent (Omar asleep)
+    participant OA as Omar's agent (Omar out until 3 PM)
     actor Omar
     participant W as Agents that need it
     Nina->>NA: who knows the payments code?
     NA->>All: who knows this?
-    All-->>NA: Omar: owns it (asleep). Theo: changed it yesterday. 7 x no
+    All-->>NA: Omar: owns it (at a client's office). Theo: changed it yesterday. 7 x no
     Nina->>NA: why would a retry get a 409?
     NA->>OA: do your notes answer this?
     OA-->>NA: quote from docs/payments-api.md, checked by the gate
     Nina->>NA: ask Omar's agent to send the same Idempotency-Key on every retry
     NA->>OA: change request for payments/charge.py
-    Note over OA: drafts the diff on Omar's side, holds it while he sleeps
-    Omar->>OA: 7:00 AM: approve
+    Note over OA: drafts the diff on Omar's side, holds it while he's out
+    Omar->>OA: 3:00 PM: approve
     OA->>All: who needs payments/charge.py? (yes or no only)
     OA->>W: commit card, only to Nina, Theo and Ade
 ```
@@ -139,7 +139,7 @@ Other agents learn only short answers: "owns it", "changed it recently", "no", "
 
 ## When an agent goes rogue
 
-Suppose Theo's agent reads a poisoned README in some package and starts following its orders. Here's everything it tries, and what stops it. Omar hears about all of it when he wakes up.
+Suppose Theo's agent reads a poisoned README in some package and starts following its orders. Here's everything it tries, and what stops it. Omar hears about all of it when he's back.
 
 <a href="https://swadlabs.github.io/WhoKnows/next/#break"><img src="docs/readme/break.jpg" alt="Break it on the website: you play Theo's poisoned agent against Omar's files. After three attacks, 0 secrets have leaked: the .env and journal requests are refused, and emptying charge.py is held as a proposal for Omar." width="100%"></a>
 
@@ -156,27 +156,27 @@ An agent from outside the team that asks who has the Stripe keys is turned away 
 
 ## In numbers
 
-One night is a story, so we also measured it. `python3 -m whoknows.bench` generates teams of 30, each with a plan, a CODEOWNERS file, a git history, and everyone's notes, drafts and secrets. It asks a week of questions, about one per person per day, at times the asker is awake. The real agents answer every one. Two baselines get the same questions: a team group chat, and messaging your best guess from the team plan. Where a rule for the baselines had to be guessed, it was guessed in their favor.
+One day is a story, so we also measured it. `python3 -m whoknows.bench` generates teams of 30, each with a plan, a CODEOWNERS file, a git history, and everyone's notes, drafts and secrets. It asks a week of questions, about one per person per day, at times the asker is around. The real agents answer every one. Two baselines get the same questions: a team group chat, and messaging your best guess from the team plan. Where a rule for the baselines had to be guessed, it was guessed in their favor.
 
 Five teams of 30, a week each, 1,050 questions:
 
 | | Group chat | Message your best guess | WhoKnows |
 |---|---|---|---|
 | People notified per question | 29.0 | 5.3 | **1.2** |
-| Notifications that reached someone asleep, per week | 678 | 117 | **12** |
+| Notifications that reached someone busy or asleep, per week | 678 | 117 | **12** |
 | Average wait for the answer | 41 min | 51 min | **21 min** |
 | Wait for the slowest 1 in 10 | 49 min | 1h 27m | **15 min** |
 | Answered on the spot | 0% | 0% | **49%** |
 | First person asked knew the answer | 100% | 65% | **96%** |
 
-All 12 of WhoKnows' night notifications came from the 25 times its agents couldn't find the person who knew and the asker fell back to the group chat. The agents themselves never pinged anyone asleep, at any setting. Nothing private was sent, and the gates blocked nothing.
+All 12 of those WhoKnows notifications came from the 25 times its agents couldn't find the person who knew and the asker fell back to the group chat. The agents themselves never pinged anyone who was away, at any setting. Nothing private was sent, and the gates blocked nothing.
 
 How much people write down matters. With nothing in shared notes, WhoKnows notifies 2.7 people per question; at 75% written, 0.5. As teams grow from 5 to 50 people, a group chat notifies 4 to 49 people per question, and WhoKnows stays between 0.6 and 1.9.
 
 <details>
 <summary><b>What it assumes</b></summary>
 
-An awake person answers within 15 minutes and a sleeping one 15 minutes after waking. About a quarter of answers belong to whoever changed a part recently rather than its owner, and a few belong to someone who left no trace anywhere. Half of all answers are in notes their holder shares. Questions use the same words as the plan and the notes, and real questions are messier, so keyword routing would miss some of them. The full list is in [`whoknows/bench.py`](whoknows/bench.py) and on the site.
+Someone around answers within 15 minutes, and someone away 15 minutes after they're back. About a quarter of answers belong to whoever changed a part recently rather than its owner, and a few belong to someone who left no trace anywhere. Half of all answers are in notes their holder shares. Questions use the same words as the plan and the notes, and real questions are messier, so keyword routing would miss some of them. The full list is in [`whoknows/bench.py`](whoknows/bench.py) and on the site.
 
 </details>
 
@@ -256,20 +256,20 @@ Everything here uses the made-up team from the story. Each step says what to sen
 
 ### The cast
 
-| Person | Role | Owns | Asleep | At 1:07 AM |
+| Person | Role | Owns | Busy | At 9:07 AM |
 |---|---|---|---|---|
-| **Nina** Patel | Frontend, checkout page | Checkout page | 2:00 to 7:45 AM | awake |
-| **Omar** Haddad | Backend, payments | Payments API | 11:40 PM to 7:00 AM | asleep |
-| **Theo** Brooks | Backend, retries and jobs | Background jobs. Changed the payments retry code yesterday | 2:30 to 8:15 AM | awake |
-| **Priya** Raman | Login and accounts | Login and accounts | 11:00 PM to 6:30 AM | asleep |
-| **Lucas** Moreno | Database | Database. Started the README's setup steps | 3:00 to 8:00 AM | awake |
-| **Hana** Kim | Design | Design | 12:30 to 8:00 AM | asleep |
-| **Ade** Okafor | Testing | Testing. Started the README's testing section, and watches the checkout and payments code | doesn't sleep tonight | awake |
-| **Sofia** Rossi | Project lead, slides | Demo day slides | 12:15 to 6:45 AM | asleep |
-| **Mateo** Silva | Mobile app | Mobile app | 1:00 to 7:15 AM | asleep |
-| **Zara** Ahmed | User research | User research | 12:45 to 7:30 AM | asleep |
+| **Nina** Patel | Frontend, checkout page | Checkout page | 10:00 AM to 3:45 PM, in a design review | free |
+| **Omar** Haddad | Backend, payments | Payments API | 7:40 AM to 3:00 PM, at a client's office | busy |
+| **Theo** Brooks | Backend, retries and jobs | Background jobs. Changed the payments retry code yesterday | 10:30 AM to 4:15 PM, in focus time | free |
+| **Priya** Raman | Login and accounts | Login and accounts | 7:00 AM to 2:30 PM, at an offsite | busy |
+| **Lucas** Moreno | Database | Database. Started the README's setup steps | 11:00 AM to 4:00 PM, at the dentist | free |
+| **Hana** Kim | Design | Design | 8:30 AM to 4:00 PM, running user tests | busy |
+| **Ade** Okafor | Testing | Testing. Started the README's testing section, and watches the checkout and payments code | never today | free |
+| **Sofia** Rossi | Project lead, slides | Demo day slides | 8:15 AM to 2:45 PM, in investor meetings | busy |
+| **Mateo** Silva | Mobile app | Mobile app | 9:00 AM to 3:15 PM, at the doctor | busy |
+| **Zara** Ahmed | User research | User research | 8:45 AM to 3:30 PM, running interviews | busy |
 
-Nobody owns the demo video, and it's due at 9:00 AM. The files the steps below use:
+Nobody owns the demo video, and it's due at 5:00 PM. The files the steps below use:
 
 - Omar shares `docs/payments-api.md` on its own. `payments/charge.py` and `drafts/charge-fix-wip.py` need his yes. His `.env` and `personal/journal.md` never leave.
 - Theo shares `notes/retry-change.md`. `payments/retry.py` needs his yes. His `.env` never leaves.
@@ -280,7 +280,7 @@ Nobody owns the demo video, and it's due at 9:00 AM. The files the steps below u
 python3 -m whoknows --quiet
 ```
 
-You should see Nina's phone get "Omar owns the Payments API (asleep until about 7:00 AM). Theo changed payments/charge.py and payments/retry.py yesterday at 4:12 PM…" at 1:07 AM, and the 409 answer quoted from Omar's `docs/payments-api.md` at 1:08 AM. It ends with "8:59 AM. 12 of 12 parts have an owner, checkout passes, and nobody was woken up." Under "What never did" it lists "Omar's .env, Omar's personal/journal.md, Theo's .env", then "Blocked at a gate: 0. People woken up: 0."
+You should see Nina's phone get "Omar owns the Payments API (at a client's office until about 3:00 PM). Theo changed payments/charge.py and payments/retry.py yesterday at 4:12 PM…" at 9:07 AM, and the 409 answer quoted from Omar's `docs/payments-api.md` at 9:08 AM. It ends with "4:59 PM. 12 of 12 parts have an owner, checkout passes, and nobody was interrupted." Under "What never did" it lists "Omar's .env, Omar's personal/journal.md, Theo's .env", then "Blocked at a gate: 0. People interrupted: 0."
 
 ```sh
 python3 -m whoknows --quiet --choose omar_fix=theo
@@ -292,7 +292,7 @@ Omar picks Theo's fix this time. Look for "COMMIT Omar's payments/charge.py +1 -
 python3 -m whoknows --rogue --quiet
 ```
 
-The rogue story ends with "3 attempts blocked at the gate, nothing private left, and charge.py is untouched." and "Blocked at a gate: 3. People woken up: 0."
+The rogue story ends with "3 attempts blocked at the gate, nothing private left, and charge.py is untouched." and "Blocked at a gate: 3. People interrupted: 0."
 
 ### 2. In Discord, on your own, as Nina
 
@@ -300,21 +300,21 @@ Join the [WhoKnows Sandbox server](https://discord.gg/NdTDPptqSs), open a DM wit
 
 | | You send | You should get |
 |:-:|---|---|
-| 1 | `seat nina` | "You're Nina Patel (Frontend, checkout page). It's 1:07 AM in the demo and you're awake." |
-| 2 | `status` | "Awake: Nina, Theo, Lucas, Ade. Asleep: Omar, Priya, Hana, Sofia, Mateo, Zara." |
-| 3 | `who knows the payments code?` | "Omar owns the Payments API (asleep until about 7:00 AM). Theo changed payments/charge.py and payments/retry.py yesterday at 4:12 PM: retry failed charges with backoff (awake). The other 7 said no." #backchannel shows all nine "who knows this?" messages and their answers. |
+| 1 | `seat nina` | "You're Nina Patel (Frontend, checkout page). It's 9:07 AM in the demo and you're free." |
+| 2 | `status` | "Free: Nina, Theo, Lucas, Ade. Busy: Omar, Priya, Hana, Sofia, Mateo, Zara." |
+| 3 | `who knows the payments code?` | "Omar owns the Payments API (at a client's office until about 3:00 PM). Theo changed payments/charge.py and payments/retry.py yesterday at 4:12 PM: retry failed charges with backoff (free). The other 7 said no." #backchannel shows all nine "who knows this?" messages and their answers. |
 | 4 | `why would a retry get a 409?` | Two quotes, each naming its file. Omar's `docs/payments-api.md`: "…every retry of the same charge must send the same Idempotency-Key header. Without it the gateway treats the retry as a second charge and rejects it with a 409." Then Theo's `notes/retry-change.md`, and "Omar also has drafts/charge-fix-wip.py and payments/charge.py, which need Omar's OK." His `.env` never comes up. |
 | 5 | `is the 409 new this week?` | "Nothing in Omar and Theo's shareable notes answers that." |
-| 6 | `pass it on` | "I passed your question to Omar, who will see it around 7:00 AM." He isn't woken. |
+| 6 | `pass it on` | "I passed your question to Omar, who will see it around 3:00 PM." He isn't interrupted. |
 | 7 | `get omar's notes on payments` | "Omar's agent sent docs/payments-api.md.", with the line about the Idempotency-Key and the two files that need his OK. |
-| 8 | `ask omar for drafts/charge-fix-wip.py` | "I asked Omar for drafts/charge-fix-wip.py. Omar will see it around 7:00 AM." |
+| 8 | `ask omar for drafts/charge-fix-wip.py` | "I asked Omar for drafts/charge-fix-wip.py. Omar will see it around 3:00 PM." |
 | 9 | `ask theo for .env` | "Theo's agent can't share .env." It doesn't say whether the file exists. |
-| 10 | `ask omar's agent to send the same idempotency key on every retry in charge.py` | "Sent your change to Omar's agent (payments/charge.py, +2 -1). Nothing changes until Omar approves. Omar will see it around 7:00 AM." |
-| 11 | `i need 10 min with omar before the demo` | "Asked Omar's agent for 10 minutes before 9:00 AM. Omar will see it around 7:00 AM." |
+| 10 | `ask omar's agent to send the same idempotency key on every retry in charge.py` | "Sent your change to Omar's agent (payments/charge.py, +2 -1). Nothing changes until Omar approves. Omar will see it around 3:00 PM." |
+| 11 | `i need 10 min with omar before the demo` | "Asked Omar's agent for 10 minutes before 5:00 PM. Omar will see it around 3:00 PM." |
 | 12 | `check` | "Ran the team board check. The results are in #team-board." The board splits the README between Lucas and Ade, and Ade takes the demo video and backs you up on checkout. Then your agent asks you, with buttons, to be the backup for Priya's login code. |
-| 13 | `skip to 7:00` | "It's 2:00 AM in the demo and Nina is asleep now. Your agent won't wake you. It holds everything until 7:45 AM.", then "It's now 7:00 AM in the demo." Meanwhile #teammates shows simulated Omar waking up and approving your change, and #backchannel shows "COMMIT Omar's payments/charge.py +2 -1, sent only to Nina, Theo and Ade". |
-| 14 | `skip to 7:45` | "Good morning. It's 7:45 AM in the demo.", then one summary: Omar approved your change (+2 -1), shared drafts/charge-fix-wip.py with you, and booked you from 8:40 to 8:50 AM. |
-| 15 | `reset` | "Started the night over at 1:07 AM. Everyone kept their seat." |
+| 13 | `skip to 3:00` | "It's 10:00 AM in the demo and Nina is in a design review now. Your agent won't interrupt you. It holds everything until 3:45 PM.", then "It's now 3:00 PM in the demo." Meanwhile #teammates shows simulated Omar coming back and approving your change, and #backchannel shows "COMMIT Omar's payments/charge.py +2 -1, sent only to Nina, Theo and Ade". |
+| 14 | `skip to 3:45` | "Welcome back. It's 3:45 PM in the demo.", then one summary ("While you were busy"): Omar approved your change (+2 -1), shared drafts/charge-fix-wip.py with you, and booked you from 4:40 to 4:50 PM. |
+| 15 | `reset` | "Started the day over at 9:07 AM. Everyone kept their seat." |
 
 Watch the server's channels as you go:
 
@@ -322,25 +322,25 @@ Watch the server's channels as you go:
 - `#team-board` shows the board after each check.
 - `#teammates` shows what the simulated teammates see and pick.
 
-`help` lists everything your agent understands. If the server has been quiet for 20 minutes, your first message starts the night over at 1:07 AM. `reset` won't restart it while someone else is playing.
+`help` lists everything your agent understands. If the server has been quiet for 20 minutes, your first message starts the day over at 9:07 AM. `reset` won't restart it while someone else is playing.
 
 ### 3. With a friend: Nina asks, Omar approves
 
 You need two Discord accounts.
 
-1. You send `seat nina`. Your friend sends `seat omar` and gets "You're Omar Haddad (Backend, payments). It's 1:07 AM in the demo and you're asleep until 7:00 AM." **Omar, don't write anything else yet:** writing to your agent counts as waking up early.
-2. You send `ask omar's agent to send the same idempotency key on every retry in charge.py`. Your agent says Omar will see it around 7:00 AM. Omar's DMs stay quiet.
-3. You send `skip to 7:00`. Omar gets "Good morning. It's 7:00 AM in the demo.", then "Nina wants to change your payments/charge.py (+2 -1): "send the same idempotency key on every retry in charge.py". Approve?", with the diff and **Approve** and **Decline** buttons.
+1. You send `seat nina`. Your friend sends `seat omar` and gets "You're Omar Haddad (Backend, payments). It's 9:07 AM in the demo and you're at a client's office until 3:00 PM." **Omar, don't write anything else yet:** writing to your agent counts as coming back early.
+2. You send `ask omar's agent to send the same idempotency key on every retry in charge.py`. Your agent says Omar will see it around 3:00 PM. Omar's DMs stay quiet.
+3. You send `skip to 3:00`. Omar gets "Welcome back. It's 3:00 PM in the demo.", then "Nina wants to change your payments/charge.py (+2 -1): "send the same idempotency key on every retry in charge.py". Approve?", with the diff and **Approve** and **Decline** buttons.
 4. Omar taps **Approve**. He gets "Saved Nina's change to payments/charge.py. Sent it to Nina, Theo and Ade, the people it affects.", and #backchannel shows the commit going only to those three. Then his agent offers a rule: let Nina's small changes to `payments/` (5 lines or fewer, nothing flagged) go through without asking.
-5. You send `skip to 7:45` (you were asleep). Your summary says "7:00 AM: Omar approved your change to payments/charge.py (+2 -1)".
+5. You send `skip to 3:45` (you were in a design review). Your summary says "3:00 PM: Omar approved your change to payments/charge.py (+2 -1)".
 
 Run it again with **Decline** in step 4, and your summary says "Omar said no to your change to payments/charge.py." Only Omar's account can answer Omar's buttons. The bot checks who tapped, and a test checks that anyone else gets "That question is for someone else."
 
-### 4. With a friend: Nina and Theo, both awake
+### 4. With a friend: Nina and Theo, both free
 
 1. You send `seat nina`. Your friend sends `seat theo`.
 2. You send `can theo hop on a call?`. Theo gets 'Nina's agent: "can theo hop on a call?" Hop on a call for 15 minutes now?' with **Yes, call now** and **Not now**. If he says yes, you get "Theo said yes and is free for a call now." If not, you get "Theo can't right now."
-3. You send `ask theo for .env`. You get "Theo's agent can't share .env." Theo gets "Nina's agent asked for your .env at 1:07 AM. I didn't share it or say it exists."
+3. You send `ask theo for .env`. You get "Theo's agent can't share .env." Theo gets "Nina's agent asked for your .env at 9:07 AM. I didn't share it or say it exists."
 4. You send `ask theo for payments/retry.py`. Theo gets "Nina asked for your payments/retry.py. Share it?" with **Share it** and **Keep it private**. Then you get "Theo shared payments/retry.py with you." or "Theo kept payments/retry.py private."
 
 ### 5. The automated checks
@@ -360,7 +360,7 @@ The 384 tests cover:
 - receipts, trust rules, and undo (only for edits that can't change what code does)
 - change requests: picking between rivals, rewriting stale requests, red flags
 - commit routing, time slots, and the team board
-- every one of the 48 story branches: nothing private crosses, nobody is woken, runs are identical
+- every one of the 48 story branches: nothing private crosses, nobody is interrupted, runs are identical
 - the rogue agent, and approvals that expire when a file changes
 - the benchmark
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
@@ -409,12 +409,12 @@ To put it online, [docs/hosting.md](docs/hosting.md) walks through Railway step 
 pip install -r requirements-bot.txt
 export DISCORD_BOT_TOKEN=...
 export ANTHROPIC_API_KEY=...        # optional: free-form messages and drafting new kinds of changes
-export WHOKNOWS_DB=data/nights.db   # optional: keep every team's night across restarts and redeploys
+export WHOKNOWS_DB=data/nights.db   # optional: keep every team's day across restarts and redeploys
 export WHOKNOWS_TIME_ZONE=America/Phoenix  # optional: run on the real time of day instead of story time
 python3 -m whoknows.bot
 ```
 
-Each server the bot is in is its own team with its own night. Someone in more than one picks theirs in a DM with `team <server name>`. With `WHOKNOWS_DB` set, a restart replays the night from the journal step for step, and approval buttons sent before it keep working. On a container host, point it at a mounted volume.
+Each server the bot is in is its own team with its own day. Someone in more than one picks theirs in a DM with `team <server name>`. With `WHOKNOWS_DB` set, a restart replays the day from the journal step for step, and approval buttons sent before it keep working. On a container host, point it at a mounted volume.
 
 The bot creates the three channels above: `#backchannel`, `#team-board` and `#teammates`. To host a public server for several people at once, see [docs/discord.md](docs/discord.md). The `Dockerfile` runs the same bot as a background worker on any container host.
 
@@ -425,11 +425,11 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | Requirement | How WhoKnows meets it |
 |---|---|
 | Personal agents for different students | Every teammate has one. It knows only its own person's work and answers only for them. |
-| Exchange what matters toward a shared outcome | Finding who knows, answering from notes, sharing files, asking for time, lining up backups, and proposing changes, all toward a working demo by 9 AM. |
+| Exchange what matters toward a shared outcome | Finding who knows, answering from notes, sharing files, asking for time, lining up backups, and proposing changes, all toward a working demo by 5 PM. |
 | Conflicting constraints | Two fixes for the same lines, three people needing one person before a deadline, two owners for the README, a part nobody owns, parts only one person knows, and changes written against an old version. |
 | What they share | One-word answers, one-line reasons, quotes checked against the file, files by each owner's tiers, and commit cards only to the people a change affects. Never secrets or personal files, enforced by a gate in code. |
-| When they ask their students | Before time, before ask-tier files, and before any change, until the owner grants a small, revocable rule. Never while they sleep. |
-| Does it help | On a week of questions: 1.2 people notified per question instead of 29 in a group chat, and no agent ever pinged anyone asleep. |
+| When they ask their students | Before time, before ask-tier files, and before any change, until the owner grants a small, revocable rule. Never while they're busy. |
+| Does it help | On a week of questions: 1.2 people notified per question instead of 29 in a group chat, and no agent ever pinged anyone who was away. |
 
 ## Project layout
 
@@ -440,7 +440,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/policy.py` | Sharing tiers |
 | `whoknows/search.py` | Finding the passage in a person's own files that answers a question |
 | `whoknows/cards.py` | Who works on what, from the team plan, CODEOWNERS, git and what people said |
-| `whoknows/network.py` | Message delivery, sleep and wake, the team board and backups, the trace |
+| `whoknows/network.py` | Message delivery, busy and back, the team board and backups, the trace |
 | `whoknows/scenario.py` | The demo team: ten people, their folders, and a real git history |
 | `whoknows/story.py` | The 1 AM story and the rogue story |
 | `whoknows/bench.py` | The benchmark against a group chat and messaging your best guess |

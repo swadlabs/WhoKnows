@@ -96,6 +96,11 @@
 
 /* Registered so they can be tweened: the mission's tokens cross from night to morning during the second half of
    the sunrise instead of jumping (Mission.module.css sets the transition). */
+@property --wash {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0.84;
+}
 @property --ink {
   syntax: "<color>";
   inherits: true;
