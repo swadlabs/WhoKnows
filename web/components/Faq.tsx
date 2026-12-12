@@ -36,10 +36,13 @@ const ALWAYS: QA[] = [
 ];
 const SLACK: QA[] = [
   {
-    q: "Why was the first answer slow?",
-    a: "The beta runs on a free server that sleeps when nobody's asking. The first answer after a quiet spell can take a few seconds.",
+    q: "What can it see in Slack?",
+    a: "Your name and the email on your Slack profile, so your agent can find your commits. It can't read your channels or messages.",
   },
-  { q: "How do I remove it and my data?", a: "Uninstall it from Slack, and the team's owner presses Delete team data in its Home tab." },
+  {
+    q: "How do I remove it and my data?",
+    a: "Type /whoknows delete my account to delete yours. The team's owner presses Delete team data in its Home tab, then uninstalls the app from Slack.",
+  },
 ];
 
 /** Questions, folded: the answers are there for whoever looks, and take no room for whoever doesn't. */
