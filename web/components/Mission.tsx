@@ -325,7 +325,7 @@ export default function Mission({
             <span className={s.push}>before 5 PM</span>
           </h2>
           <p className={s.lede}>
-            It&apos;s 9:07 AM and you&apos;re Nina. The client demo is at 5. Find who wrote the payments code and get it fixed without interrupting anyone. Every message
+            It&apos;s 9:07 AM and you&apos;re Nina. The demo is at 5. Find who wrote the payments code and get it fixed without interrupting anyone. Every message
             here comes from the real engine.
           </p>
         </div>
