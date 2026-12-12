@@ -440,7 +440,7 @@ class MicrosoftTeams:
                 if wait := self.app.limits.wait("connect", me["id"]):
                     return say(f"That's a lot at once. Try again in {max(1, wait // 60)} minutes.")
                 if word == "connect":
-                    c = self.accounts.connect(team_id, me["id"], "github", rest)
+                    c = self.app.connect_repo(team_id, me["id"], rest)
                     return say(f"Connected **{c['ref']}**. The agents learn from it the next time someone asks.")
                 ref = rest.strip().removeprefix("https://github.com/").strip("/")
                 c = next((c for c in self.accounts.connections(team_id) if c["ref"].lower() == ref.lower()), None)

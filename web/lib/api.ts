@@ -11,7 +11,14 @@ export type TeamRow = { id: string; name: string; role: string };
 export type Me = { user: User; teams: TeamRow[]; waiting_on_you: number };
 export type Member = { id: string; name: string; role: string };
 export type Connection = { id: string; kind: string; ref: string; added_by: string };
-export type TeamInfo = { team: { id: string; name: string }; you: string; members: Member[]; connections: Connection[] };
+export type TeamInfo = {
+  team: { id: string; name: string };
+  you: string;
+  members: Member[];
+  connections: Connection[];
+  private_repos?: boolean;
+  installations?: { account: string }[];
+};
 export type Answer = {
   question: string;
   asked: number;
