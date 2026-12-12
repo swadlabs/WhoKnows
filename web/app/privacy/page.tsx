@@ -102,6 +102,14 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
+                <strong>Microsoft Teams</strong>, if you use the app there: your organization&apos;s ID, and each user&apos;s Teams IDs,
+                name and email as Teams gives them to the app, plus the ID of their chat with it
+              </td>
+              <td>To answer you, send you requests in that chat, and find your commits by your email</td>
+              <td>Until you remove the app (the chat ID) or the team or your account is deleted</td>
+            </tr>
+            <tr>
+              <td>
                 <strong>Sign-ins</strong>: a scrambled copy of each sign-in token
               </td>
               <td>To know it&apos;s you</td>
@@ -139,6 +147,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Slack</strong>, if your workspace adds the app.
+        </li>
+        <li>
+          <strong>Microsoft</strong> carries messages between Teams and WhoKnows, if you use the Teams app.
         </li>
         <li>
           <strong>Resend</strong> sends the emails about requests.
