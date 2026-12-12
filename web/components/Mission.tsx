@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, Check, Moon, RotateCcw } from "lucide-react";
+import { ArrowUp, Check, FastForward, RotateCcw } from "lucide-react";
 import { gsap, ScrollTrigger, reduced, scrollToEl } from "@/lib/motion";
 import { move, reveal } from "@/lib/ease";
 import { BEATS } from "@/lib/mission";
@@ -172,46 +172,19 @@ export default function Mission({
     { scope: root },
   );
 
-  // The sunrise (plan 9.2.5): seam A in reverse. The night fell from the arrow; the day breaks from the clock.
-  // Once the clock has rolled to 7:00, the field's wipe circle grows from the stage clock and turns night to day
-  // inside it (1.2 s, expo.inOut). The section's tokens switch halfway, and its text and line colours are
-  // registered as animatable (globals.css), so they cross over during the second half instead of jumping.
+  // The working day: the section stays in paper tokens over a field washed toward the paper. When the clock
+  // reaches 3:00 PM (Omar's back), the wash lifts and the field's colour comes up behind the stage
+  // (1.2 s, expo.inOut), so the turn of the story still reads without a night to break.
   const field = useRef<FieldHandle | null>(null);
-  const [phase, setPhase] = useState<"night" | "morning">(morning ? "morning" : "night");
+  const phase = "morning";
   useEffect(() => {
     const h = field.current;
-    if (!morning) {
-      setPhase("night");
-      if (!h) return;
-      h.set({ wipe: null });
-      if (reduced()) return void h.set({ day: 0 });
-      const v = { d: h.mood.day };
-      const tw = gsap.to(v, { d: 0, duration: 0.6, ease: move, onUpdate: () => h.set({ day: v.d }) });
-      return () => void tw.kill();
-    }
-    if (!h || reduced() || h.mood.day >= 1) {
-      h?.set({ day: 1, wipe: null });
-      setPhase("morning");
-      return;
-    }
-    const clockEl = root.current?.querySelector<HTMLElement>("[data-clock]");
-    const centre = () => {
-      const b = clockEl?.getBoundingClientRect();
-      return b ? { x: b.left + b.width / 2, y: b.top + b.height / 2 } : { x: innerWidth / 2, y: innerHeight / 2 };
-    };
-    const v = { r: 0 };
-    const tl = gsap.timeline({ delay: 1.0 });
-    tl.to(v, {
-      r: Math.hypot(innerWidth, innerHeight) * 1.1,
-      duration: 1.2,
-      ease: "expo.inOut",
-      onUpdate: () => h.set({ wipe: { ...centre(), r: v.r, day: 1 } }),
-    })
-      .add(() => setPhase("morning"), 0.6)
-      .add(() => h.set({ day: 1, wipe: null }));
-    return () => {
-      tl.kill();
-    };
+    if (!h) return;
+    const to = morning ? 0.45 : 0.84;
+    if (reduced()) return void h.set({ paper: to });
+    const v = { p: h.mood.paper ?? 0.84 };
+    const tw = gsap.to(v, { p: to, duration: 1.2, delay: morning ? 1.0 : 0, ease: "expo.inOut", onUpdate: () => h.set({ paper: v.p }) });
+    return () => void tw.kill();
   }, [morning]);
 
   // On phones, follow the visitor's seat.
@@ -243,7 +216,7 @@ export default function Mission({
       <div className={s.composer}>
         {next?.kind === "sleep" && !morningPending && (
           <button type="button" className={`pill pill-primary ${s.sleepBtn}`} data-sleep-anchor="" onClick={() => onBeat(beat)} disabled={busy}>
-            <Moon size={16} strokeWidth={1.75} aria-hidden="true" /> {next.label}
+            <FastForward size={16} strokeWidth={1.75} aria-hidden="true" /> {next.label}
           </button>
         )}
         {chip && (
@@ -300,14 +273,14 @@ export default function Mission({
   const lastPing = [...others].reverse().find((p) => night.phones[p.id]?.at(-1)?.ping);
 
   return (
-    <section id="mission" ref={root} className={s.mission} data-phase={phase} data-tone={phase === "morning" ? "light" : "dark"} aria-labelledby="mission-title">
+    <section id="mission" ref={root} className={s.mission} data-phase={phase} data-day={morning ? "free" : "busy"} data-tone="light" aria-labelledby="mission-title">
       <FieldWindow
-        mood="night"
+        mood="day"
         seed={2.3}
         className={s.field}
         onHandle={(h) => {
           field.current = h;
-          if (h && morning) h.set({ day: 1, wipe: null });
+          if (h && morning) h.set({ paper: 0.45 });
         }}
       />
       <div className={s.marquee} aria-hidden="true">

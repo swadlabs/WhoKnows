@@ -135,7 +135,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
               </span>
               {hover === arm.id && (
                 <span className={s.tip} role="tooltip">
-                  {n(a[arm.id].night_pings_per_week)} night pings a week
+                  {n(a[arm.id].night_pings_per_week)} pings to busy people a week
                 </span>
               )}
             </div>
