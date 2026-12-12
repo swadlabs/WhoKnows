@@ -31,6 +31,8 @@ own agent (members.py).
     GET    /api/me/link?token=...              whose Slack account a link is for, to show before linking it
     POST   /api/me/link                        {"token"}: join your Slack account to this one (from /whoknows link)
     DELETE /api/me/identities/<provider>       unlink a sign-in (slack, github, google, microsoft)
+    GET    /api/me/busy                        your quiet hours, and whether you're busy for a while
+    POST   /api/me/busy                        {"quiet": {"from": "18:00", "to": "09:00", "tz": "..."} | null, "minutes": n}
     GET    /api/me/email                       whether you get an email when a request waits on you
     POST   /api/me/email                       {"requests": true | false}
     GET    /slack/install, /slack/oauth        adding the Slack app; POST /slack/commands, /actions, /events (slack.py)
@@ -97,7 +99,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
 from .members import MemberTeam
-from .notify import CHOICES, Links, LogMailer, mailer_from_env, page, request_email
+from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
 from .seal import Seal, SealError
 from .slack import Slack
 from .sources import GitHub, SourceError
@@ -328,6 +330,16 @@ class App:
         m = re.fullmatch(r"/api/me/identities/(slack|github|google|microsoft)", path)
         if m and method == "DELETE":
             return _json(200, {"user": self.accounts.unlink(me["id"], m.group(1))})
+        if path == "/api/me/busy" and method == "GET":
+            return _json(200, self.accounts.busy(me["id"]))
+        if path == "/api/me/busy" and method == "POST":
+            # {"quiet": {"from", "to", "tz"} | null} and/or {"minutes": n} (0 for free now); what's left out stays
+            quiet = data["quiet"] if "quiet" in data else "keep"
+            until = "keep"
+            if "minutes" in data:
+                minutes = int(data.get("minutes") or 0)
+                until = self.now() + minutes * 60 if minutes > 0 else None
+            return _json(200, self.accounts.set_busy(me["id"], quiet=quiet, busy_until=until, now=self.now()))
         if path == "/api/me/email" and method == "GET":
             return _json(200, {"requests": self.accounts.wants_email(me["id"]), "address": self.accounts.email_of(me["id"])})
         if path == "/api/me/email" and method == "POST":
@@ -446,17 +458,36 @@ class App:
 
     def _tell(self, owner_id: str, request_id: str) -> None:
         """Tell the request's owner: a Slack DM if they use WhoKnows from Slack, else one email,
-        if they want one and haven't had too many this hour."""
+        if they want one and haven't had too many this hour. If they're busy, it waits for their digest."""
+        if self.accounts.busy_until(owner_id, self.now()):
+            self.accounts.hold_notice(request_id, owner_id)
+            return
         if self.slack.tell(owner_id, request_id):
             return
         address = self.accounts.email_of(owner_id)
         if not address or not self.accounts.wants_email(owner_id) or self.limits.wait("mail", owner_id):
             return
         req = self.accounts.request(request_id)
-        token = self.links.make(request_id, owner_id)
-        links = {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
         subject, text, html_body = request_email(req["asker_name"], req["team_name"], req["question"], req["path"],
-                                                 req["quote"], links)
+                                                 req["quote"], self._answer_links(req))
+        self._send_mail(address, subject, text, html_body)
+
+    def _answer_links(self, req: dict) -> dict:
+        token = self.links.make(req["id"], req["owner_id"])
+        return {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
+
+    def tick(self) -> None:
+        """Once a minute: people who were busy and are free now get one digest of what came in meanwhile."""
+        for owner_id, request_ids in self.accounts.notices_due(self.now()).items():
+            self.accounts.clear_notices(owner_id)
+            requests = [r for r in (self.accounts.request(rid) for rid in request_ids) if r and r["status"] == "pending"]
+            in_slack = {r["id"] for r in self.slack.digest(owner_id, requests)}
+            requests = [r for r in requests if r["id"] not in in_slack]
+            address = self.accounts.email_of(owner_id)
+            if requests and address and self.accounts.wants_email(owner_id):
+                self._send_mail(address, *digest_email([(r, self._answer_links(r)) for r in requests]))
+
+    def _send_mail(self, address: str, subject: str, text: str, html_body: str) -> None:
         send = lambda: self.mailer.send(address, subject, text, html_body)
         if self.background:
             threading.Thread(target=send, daemon=True).start()
@@ -528,7 +559,8 @@ class App:
         waiting = []
         for held in result.pop("held"):
             rid, new = self.accounts.hold(team_id, held["owner"], user_id, question, held["path"], held["text"])
-            waiting.append({"person": held["person"], "request": rid})
+            free_at = self.accounts.busy_until(held["owner"], self.now())
+            waiting.append({"person": held["person"], "request": rid, **({"busy_until": free_at} if free_at else {})})
             result["notified"] += new
             if new:
                 self._tell(held["owner"], rid)
@@ -647,6 +679,15 @@ def main() -> int:
           f"{f' Web app: {web}.' if web else ''}"
           f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}"
           f"{' Slack is on.' if app.slack.on else ''}")
+    def ticking():  # digests for people who were busy and are free now
+        while True:
+            time.sleep(60)
+            try:
+                app.tick()
+            except Exception as e:  # keep ticking; the log says what broke
+                print(f"tick failed: {type(e).__name__}: {e}", file=sys.stderr)
+
+    threading.Thread(target=ticking, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
