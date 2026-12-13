@@ -71,9 +71,11 @@ export default function GetIt() {
           {APP_LIVE && (
             <div className={s.way}>
               <p className={s.kick}>On the web</p>
-              <p className={s.wayLine}>Sign in, make a team, and connect your public repos.</p>
+              <p className={s.wayLine}>
+                Sign in with GitHub, Google or Microsoft, make a team and connect a repo. Private repos work too, through our read-only GitHub App.
+              </p>
               <a className="pill pill-primary" href={APP}>
-                Sign in
+                Start free
               </a>
             </div>
           )}
@@ -81,7 +83,8 @@ export default function GetIt() {
             <p className={s.kick}>In Slack</p>
             {SLACK_LIVE ? (
               <>
-                <p className={s.wayLine}>Add it to your workspace. Free during the beta.</p>
+                <p className={s.wayLine}>Ask from any channel, free during the beta:</p>
+                <Command lines={["/whoknows who knows the upload retry?"]} />
                 <a className="pill pill-primary" href={SLACK_INSTALL}>
                   Add to Slack
                 </a>
@@ -99,7 +102,7 @@ export default function GetIt() {
 
           <div className={s.way}>
             <p className={s.kick}>On your server</p>
-            <p className={s.wayLine}>One container. Your data never leaves it.</p>
+            <p className={s.wayLine}>One container on your own server. Your code and questions stay there.</p>
             {/* Pull only: running it needs a secret and a volume, which the guide walks through. */}
             {RELEASED && <Command lines={["docker pull ghcr.io/swadlabs/whoknows"]} />}
             <a className="link" href={SELF_HOST} target="_blank" rel="noreferrer">
@@ -109,7 +112,7 @@ export default function GetIt() {
 
           <div className={s.way}>
             <p className={s.kick}>In your terminal</p>
-            <p className={s.wayLine}>Ask any git repo who knows. Nobody is notified.</p>
+            <p className={s.wayLine}>Point it at any git checkout and ask who knows. It runs offline and pings nobody.</p>
             {RELEASED ? (
               <Command lines={["pipx install whoknows", 'whoknows repo ./your-repo "who knows the payments code?"']} />
             ) : (
