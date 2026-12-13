@@ -58,6 +58,7 @@ const Wordmark = forwardRef<WordmarkHandle, Props>(function Wordmark({ className
     let pressSpring: Spring | null = null;
     let pressed = 0;
 
+    let drawn = -1; // the scatter amount on the canvas now (-1: nothing yet)
     const layout = () => {
       const r = text.getBoundingClientRect();
       if (!r.width) return;
@@ -86,12 +87,17 @@ const Wordmark = forwardRef<WordmarkHandle, Props>(function Wordmark({ className
       const base = pad + (lineH - (ascent + descent)) / 2 + ascent;
       octx.fillText(text.textContent ?? "", pad, base);
       ready = true;
+      drawn = -1;
       el.dataset.drawn = "";
     };
 
     const draw = (time: number) => {
       if (!ready || !visible) return;
       const s = Math.min(1, Math.max(0, state.current.scatter + pressed));
+      // A scatter only depends on its amount: when that hasn't moved, the canvas already shows it (over a thousand
+      // drawImage calls a frame otherwise). The wave moves with time, so it always draws.
+      if (s >= 0.003 && s === drawn) return;
+      drawn = s;
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, cv.width, cv.height);
       const t = time;

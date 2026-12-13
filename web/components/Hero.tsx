@@ -101,7 +101,7 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
             Object.assign(disc.style, { left: `${cx - R}px`, top: `${cy - R}px`, width: `${2 * R}px`, height: `${2 * R}px` });
           };
           place();
-          gsap.set(disc, { scale: 0 });
+          gsap.set(disc, { scale: 0, visibility: "hidden" });
           gsap.to(disc, {
             scale: 1,
             ease: "none",
@@ -112,7 +112,11 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
               scrub: 0.6,
               invalidateOnRefresh: true,
               onRefreshInit: place,
-              onToggle: (st) => (disc.style.willChange = st.isActive ? "transform" : ""),
+              // A 3000px layer: only while the hero scrolls. Before it's scale 0, after it the hero has gone.
+              onToggle: (st) => {
+                disc.style.willChange = st.isActive ? "transform" : "";
+                disc.style.visibility = st.isActive ? "" : "hidden";
+              },
             },
             // The disc is paper now, like the field under the header, so the header's ink stays dark throughout.
           });
