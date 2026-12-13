@@ -902,4 +902,9 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # `python -m whoknows.api` runs this file as __main__, a second copy of the module. mcp.py, slack.py and
+    # msteams.py import whoknows.api, so their `except AskError` would never match the AskError this copy
+    # raises: the error escaped as a 500 instead of the readable message. Run the real module's main instead.
+    from whoknows.api import main as _main
+
+    raise SystemExit(_main())
