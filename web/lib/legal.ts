@@ -9,8 +9,8 @@ export const LEGAL = {
   contact: "whoknowsagentapp@gmail.com",
   /** Railway's region for the server and its database (the service's Settings). */
   region: "US West (Oregon)",
-  /** How long Railway keeps database backups. */
-  backupDays: "7",
+  /** How long Railway keeps database backups, or "0" while there aren't any. */
+  backupDays: "0",
   /** Youngest age allowed: 13 in the US; up to 16 in parts of the EU. */
   minAge: "16",
   /** Most we're liable for, in the terms. */
