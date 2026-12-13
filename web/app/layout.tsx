@@ -41,12 +41,12 @@ export const metadata: Metadata = {
   metadataBase: new URL(site),
   title: "WhoKnows: who wrote this? Ask your team's agents.",
   description:
-    "Your agent asks your team's agents, so you don't have to. Answers come with the source, and people only get pinged when their own rules say so. Play the demo in your browser.",
+    "Ask once. Your agent asks your team's agents and comes back with who knows and the line it came from. Nobody gets pinged unless their own rules say so. Try the demo in your browser.",
   authors: [{ name: "Aadharsh Arunn" }, { name: "Swayam Vinod Sugandhi" }],
   creator: "Aadharsh Arunn",
   openGraph: {
     title: "WhoKnows",
-    description: "Your agent asks your team's agents, so you don't have to. Play the demo: the real engine runs in your browser.",
+    description: "Ask once. Your agent asks your team's agents and comes back with who knows. Try the demo: the real engine runs in your browser.",
     type: "website",
     url: site,
   },
