@@ -123,6 +123,11 @@
     border-color var(--t-hover) ease,
     transform 150ms var(--ease-out);
 }
+@media (pointer: coarse) {
+  .copy {
+    min-height: 44px;
+  }
+}
 .copy:active {
   transform: scale(0.97);
   transition-duration: var(--t-press);

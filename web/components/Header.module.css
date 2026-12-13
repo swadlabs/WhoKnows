@@ -24,6 +24,11 @@
   letter-spacing: -0.055em;
   text-decoration: none;
 }
+@media (pointer: coarse) {
+  .mark {
+    padding: 6px 0;
+  }
+}
 .mark span {
   letter-spacing: 0;
 }
@@ -186,4 +191,22 @@
 }
 .get[hidden] {
   display: none;
+}
+
+/* Phones: past the hero the header has the page's own ground and a hairline (the night's over the dark sections). */
+@media (max-width: 760px) {
+  .header {
+    transition:
+      color 500ms var(--ease-move),
+      background-color 300ms ease,
+      box-shadow 300ms ease;
+  }
+  .header[data-solid] {
+    background-color: var(--ground);
+    box-shadow: 0 1px 0 var(--line);
+  }
+  .header[data-solid][data-ink="dark"] {
+    background-color: var(--night);
+    box-shadow: 0 1px 0 rgb(237 237 233 / 0.14);
+  }
 }

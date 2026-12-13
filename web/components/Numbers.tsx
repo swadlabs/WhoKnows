@@ -162,7 +162,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
             <tr>
               <th scope="row">Pings while people were busy, in 5 weeks</th>
               {ARMS.map((arm) => (
-                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined}>
+                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined} data-l={arm.name}>
                   {n(a[arm.id].night_pings)}
                 </td>
               ))}
@@ -170,7 +170,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
             <tr>
               <th scope="row">Minutes until 9 in 10 questions are answered</th>
               {ARMS.map((arm) => (
-                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined}>
+                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined} data-l={arm.name}>
                   {a[arm.id].p90_minutes}
                 </td>
               ))}
@@ -178,7 +178,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
             <tr>
               <th scope="row">Answered on the spot</th>
               {ARMS.map((arm) => (
-                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined}>
+                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined} data-l={arm.name}>
                   {pct(a[arm.id].answered_at_once)}
                 </td>
               ))}
@@ -186,7 +186,7 @@ export default function Numbers({ bench }: { bench: Bench }) {
             <tr>
               <th scope="row">First person contacted knew the answer</th>
               {ARMS.map((arm) => (
-                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined}>
+                <td key={arm.id} className="num" data-us={arm.id === "whoknows" || undefined} data-l={arm.name}>
                   {pct(a[arm.id].first_try)}
                 </td>
               ))}

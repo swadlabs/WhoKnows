@@ -191,7 +191,7 @@ export default function Lyrics({ recording, scenario, mine: own }: { recording: 
   useEffect(() => () => clockSpring.current?.stop(), []);
 
   return (
-    <section id="night" ref={root} className={s.lyrics} aria-labelledby="night-title" onKeyDown={onKey}>
+    <section id="night" ref={root} className={s.lyrics} data-near={inView || undefined} aria-labelledby="night-title" onKeyDown={onKey}>
       <FieldWindow
         mood="glow"
         seed={5.1}
