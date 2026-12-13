@@ -68,30 +68,52 @@ export default function Header() {
   }, [open]);
 
   // Ink follows what is under the header: black on paper and the field, white over the night.
+  // An IntersectionObserver watches a one-pixel line at the header's middle, so scrolling never forces a layout
+  // (elementsFromPoint on every scroll frame did, and it was the page's biggest scroll cost). Written only on change.
   useEffect(() => {
-    let raf = 0;
-    const check = () => {
-      raf = 0;
-      const under = document.elementsFromPoint(innerWidth / 2, 36).find((el) => el.closest("[data-tone]"));
-      const t = (under?.closest("[data-tone]") as HTMLElement | null)?.dataset.tone;
-      const next = t === "dark" ? "dark" : "light";
+    const hit = new Set<HTMLElement>();
+    let current = "";
+    const apply = () => {
+      // The innermost [data-tone] on the line wins, like closest() from the element under it.
+      const inner = [...hit].find((el) => ![...hit].some((o) => o !== el && el.contains(o)));
+      const next = inner?.dataset.tone === "dark" ? "dark" : "light";
+      if (next === current) return;
+      current = next;
       setTone(next);
       // The grain reads the same tone, so it can switch from ink specks to light specks over the night.
       document.documentElement.dataset.under = next;
     };
-    const on = () => {
-      if (!raf) raf = requestAnimationFrame(check);
+    let io: IntersectionObserver | null = null;
+    const watch = () => {
+      io?.disconnect();
+      hit.clear();
+      io = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((e) => (e.isIntersecting ? hit.add(e.target as HTMLElement) : hit.delete(e.target as HTMLElement)));
+          apply();
+        },
+        { rootMargin: `-36px 0px -${Math.max(0, innerHeight - 37)}px 0px` },
+      );
+      document.querySelectorAll<HTMLElement>("[data-tone]").forEach((el) => io!.observe(el));
     };
-    check();
-    window.addEventListener("scroll", on, { passive: true });
-    window.addEventListener("resize", on);
-    const mo = new MutationObserver(on);
-    mo.observe(document.body, { attributes: true, subtree: true, attributeFilter: ["data-tone", "data-phase"] });
+    watch();
+    // The line moves with the window's height, and sections can mount [data-tone] later: watch again, debounced.
+    let timer = 0;
+    const rewatch = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(watch, 200);
+    };
+    window.addEventListener("resize", rewatch);
+    const mo = new MutationObserver((records) => {
+      if (records.some((r) => r.type === "attributes")) apply();
+      if (records.some((r) => [...r.addedNodes].some((n) => n instanceof HTMLElement && (n.hasAttribute("data-tone") || n.querySelector("[data-tone]"))))) rewatch();
+    });
+    mo.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ["data-tone"] });
     return () => {
-      window.removeEventListener("scroll", on);
-      window.removeEventListener("resize", on);
+      window.removeEventListener("resize", rewatch);
+      clearTimeout(timer);
       mo.disconnect();
-      cancelAnimationFrame(raf);
+      io?.disconnect();
     };
   }, []);
 
