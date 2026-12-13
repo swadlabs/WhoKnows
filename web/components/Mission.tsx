@@ -298,8 +298,8 @@ export default function Mission({
             <span className={s.push}>before 5 PM</span>
           </h2>
           <p className={s.lede}>
-            It&apos;s 9:07 AM and you&apos;re Nina. The demo is at 5. Find who wrote the payments code and get it fixed without interrupting anyone. Every message
-            here comes from the real engine.
+            It&apos;s 9:07 AM. You&apos;re Nina, the checkout demo is at 5, and the payments code needs a fix. Find who wrote it and get the fix in
+            without pulling anyone off their work. Every reply here comes from the real engine.
           </p>
         </div>
         <ol className={s.objectives} aria-label="Objectives">
