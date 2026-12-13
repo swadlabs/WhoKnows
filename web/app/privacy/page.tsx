@@ -190,7 +190,11 @@ export default function Privacy() {
           <strong>Uninstalling our GitHub App</strong> on GitHub removes it from your team, with the private repos connected through it.
         </li>
       </ul>
-      <p>Backups of the database are kept for {LEGAL.backupDays} days, so deleted data can stay in a backup until then.</p>
+      <p>
+        {LEGAL.backupDays === "0"
+          ? "We don't keep backups of the database, so whatever is deleted is gone for good."
+          : `Backups of the database are kept for ${LEGAL.backupDays} days, so deleted data can stay in a backup until then.`}
+      </p>
 
       <h2>Keeping it safe</h2>
       <p>
