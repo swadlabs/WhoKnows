@@ -6,21 +6,21 @@ export const LEGAL = {
   /** Who runs the hosted service: the two of you, or the company if you form one. */
   operator: "Aadharsh Arunn and Swayam Vinod Sugandhi",
   /** Where people write for questions and deletion requests. */
-  contact: "[CONTACT EMAIL]",
+  contact: "whoknowsagentapp@gmail.com",
   /** Railway's region for the server and its database (the service's Settings). */
-  region: "[REGION]",
+  region: "US West (Oregon)",
   /** How long Railway keeps database backups. */
-  backupDays: "[N]",
+  backupDays: "7",
   /** Youngest age allowed: 13 in the US; up to 16 in parts of the EU. */
-  minAge: "[13 or 16]",
+  minAge: "16",
   /** Most we're liable for, in the terms. */
-  liability: "[AMOUNT]",
+  liability: "the greater of $50 or what you paid us in the last 12 months",
   /** Whose laws the terms follow. */
-  law: "[Arizona, USA]",
+  law: "Arizona, USA",
   /** Notice before shutting the service down. */
-  noticeDays: "[30]",
+  noticeDays: "30",
   /** The day these pages went live, or last changed in a way that matters. */
-  updated: "[DATE]",
+  updated: "December 12, 2026",
 };
 
 /** Whether anything above is still a placeholder. */
