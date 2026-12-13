@@ -2,12 +2,12 @@ import s from "./Sections.module.css";
 
 // Only what the engine does today and the Slack app will do on its first day (plan 9.3, rule 11).
 const ITEMS = [
-  "Asks your teammates' agents, not your teammates.",
-  "Finds who knows, from commits and CODEOWNERS.",
-  "Answers with the exact source.",
-  "Pings a person only when their own rules say so.",
-  "Holds questions for people who are busy, then sends one digest.",
-  "Holds changes to your code for your yes.",
+  "Asks your teammates' agents, so you don't have to interrupt your teammates.",
+  "Knows who worked on what from commits and CODEOWNERS. Nothing to fill in.",
+  "Shows where every answer came from, down to the commit.",
+  "Only pings someone when their own rules say it should.",
+  "Holds questions while someone's busy, then hands them over in one digest.",
+  "Never changes your code without your yes.",
 ];
 
 /** A short recap after the demo: six lines, nothing to read twice. */

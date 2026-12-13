@@ -12,11 +12,11 @@ import s from "./Hero.module.css";
 // Each one is something the engine really does (plan 9.3).
 const TICKER = [
   "who wrote this?",
-  "answers come with their source",
-  "your files stay yours",
-  "held until they're free",
-  "sent only to the people it affects",
-  "lets your teammates focus",
+  "every answer shows its source",
+  "private files stay private",
+  "busy? it waits for you",
+  "only the people it affects hear about it",
+  "no more \"quick question?\"",
   "the real engine, running in your browser",
 ];
 
@@ -206,21 +206,22 @@ export default function Hero({ fact, onStart }: { fact: { channel: string; whokn
 
       <div className={s.action}>
         <p className={s.sub} data-hero-sub="">
-          Your agent asks your team&apos;s agents, so you don&apos;t have to. People only get pinged when their own rules say so.
+          Ask once. Your agent checks with your teammates&apos; agents and comes back with who knows, and the line it came from. Nobody gets
+          pinged unless their own rules say so.
         </p>
         <a ref={arrow} href="#mission" className={s.arrow} data-cursor="Start" onClick={start}>
           <svg viewBox="0 0 100 100" aria-hidden="true">
             <path data-arrow-path="" d="M14 86 L86 14 M34 14 H86 V66" />
           </svg>
-          <span>Play the demo</span>
+          <span>Try the demo</span>
         </a>
         {APP_LIVE && (
           <a href={APP} className={s.app} data-hero-sub="">
-            or sign in and use it with your team
+            or sign in and set it up for your team, free
           </a>
         )}
         <p className={s.fact} data-hero-sub="">
-          Post in #eng-help: <span className="num">{fact.channel}</span> people notified. Ask WhoKnows: <span className="num">{fact.whoknows}</span>.
+          A question in #eng-help notifies <span className="num">{fact.channel}</span> people. Through WhoKnows: <span className="num">{fact.whoknows}</span>.
         </p>
       </div>
 
