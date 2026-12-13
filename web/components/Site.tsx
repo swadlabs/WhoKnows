@@ -71,22 +71,51 @@ export default function Site({ recording, scenario, bench }: { recording: Record
   // Start Python when the visitor gets near something that may need it (the mission or Break it), not on every
   // page load: downloading and compiling the engine (about 10 MB) slowed the first seconds on laptops. The scripted
   // path never needs it; by the time someone goes off script, it is usually warm.
+  // Never while the page is scrolling: the boot competes with the scroll for the CPU (on a phone it was every slow
+  // frame in the mission). And on a touch screen, only once the visitor taps the demo or Break it, so scrolling
+  // past on mobile data doesn't download 10 MB.
   useEffect(() => {
     const e = getEngine();
     const sub = (st: EngineState) => setEngineState(st);
     e.listeners.add(sub);
     const targets = ["mission", "break"].map((id) => document.getElementById(id)).filter(Boolean) as HTMLElement[];
+    let timer = 0;
+    let wanted = false;
+    const boot = () => {
+      wanted = false;
+      cleanup();
+      e.warm().catch(() => undefined);
+    };
+    // Wait until the page has been still for a moment.
+    const whenStill = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(boot, 700);
+    };
+    const onScroll = () => wanted && whenStill();
     const io = new IntersectionObserver(
       (entries) => {
         if (!entries.some((en) => en.isIntersecting)) return;
         io.disconnect();
-        e.warm().catch(() => undefined);
+        wanted = true;
+        whenStill();
       },
       { rootMargin: "0px 0px -35% 0px" },
     );
-    targets.forEach((t) => io.observe(t));
-    return () => {
+    const touch = matchMedia("(pointer: coarse)").matches;
+    const onTap = (ev: Event) => targets.some((t) => t.contains(ev.target as Node)) && boot();
+    if (touch) window.addEventListener("pointerdown", onTap, { passive: true });
+    else {
+      targets.forEach((t) => io.observe(t));
+      window.addEventListener("scroll", onScroll, { passive: true });
+    }
+    function cleanup() {
       io.disconnect();
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pointerdown", onTap);
+    }
+    return () => {
+      cleanup();
       e.listeners.delete(sub);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

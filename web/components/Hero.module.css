@@ -323,3 +323,32 @@
     font-size: min(clamp(3.5rem, 19vw, 6rem), calc((100vw - 2 * var(--gutter)) / (var(--chars, 12) * var(--em-per-char))));
   }
 }
+
+/* Phones: one column at the bottom. The hairline links go (Menu has them; they printed over the subline), and the
+   sign-in link gets its own place under the arrow's row instead of a one-word column beside it. */
+@media (max-width: 560px) {
+  .hairlines {
+    display: none;
+  }
+  .action {
+    top: auto;
+    bottom: 64px;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: end;
+    gap: 18px 16px;
+  }
+  .sub {
+    grid-column: 1 / -1;
+    max-width: 32ch;
+  }
+  .app {
+    justify-self: end;
+    max-width: 22ch;
+    padding: 12px 0;
+    text-align: right;
+  }
+}
