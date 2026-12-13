@@ -17,8 +17,7 @@ export default function Footer() {
         <div className={s.about}>
           <p className={s.kick}>Started as a 36-hour project at DevHacks 2026</p>
           <p>
-            WhoKnows gives every engineer an agent that talks to their team&apos;s agents for them. People only get pinged when their own rules say
-            so.
+            WhoKnows gives every engineer an agent that answers for them. Questions find the right person, and everyone else keeps working.
           </p>
         </div>
         <nav className={s.cols} aria-label="Footer">
