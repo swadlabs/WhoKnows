@@ -1,4 +1,4 @@
-import { SELF_HOST, SLACK_LIVE } from "@/lib/links";
+import { APP_LIVE, SELF_HOST, SLACK_LIVE } from "@/lib/links";
 import s from "./Sections.module.css";
 
 type QA = { q: string; a: React.ReactNode };
@@ -7,19 +7,19 @@ type QA = { q: string; a: React.ReactNode };
 const ALWAYS: QA[] = [
   {
     q: "Will it ping me?",
-    a: "Only when your rules say so. Your agent answers from what you've already written. Anything you marked Ask waits for your yes, and anything you marked Never stays put.",
+    a: "Only when your rules say so. Your agent answers from your commits and the notes you give it. If you set it to Ask first, nothing of yours gets quoted until you pick Always allow, Allow once or Deny.",
   },
   {
     q: "What does WhoKnows read?",
-    a: "The commits, CODEOWNERS and files in the repos a team connects, plus notes each person gives their own agent. It doesn't read your Slack channels.",
+    a: "The commits, CODEOWNERS and files in the repos your team connects, plus the notes each person gives their own agent. It never reads your Slack channels or messages.",
   },
   {
     q: "What will it never share?",
-    a: "Anything its owner marked Never, and anything that looks like a key or a secret, whatever its tier. Every message is checked on the way out.",
+    a: "Anything that looks like a key or a secret. Every message is checked on the way out. And if a teammate set their agent to Ask first, nothing of theirs is quoted without their yes.",
   },
   {
     q: "Does it send my code to an AI model?",
-    a: "No. Questions are matched with rules and search, and answers quote your files word for word.",
+    a: "No. WhoKnows finds answers with search and rules, not a language model, and quotes your files word for word. If you ask it from Claude, Claude sees the answer it gets back, like with any connector.",
   },
   { q: "What does it cost?", a: SLACK_LIVE ? "Nothing. It's open source, and the hosted beta is free." : "Nothing. It's open source." },
   {
@@ -34,6 +34,11 @@ const ALWAYS: QA[] = [
     ),
   },
 ];
+// Only when the hosted app is up: the connector signs in through it.
+const CLAUDE: QA = {
+  q: "Can I ask it from Claude?",
+  a: 'Yes. Add WhoKnows as a connector in Claude and ask in plain words, like "who knows the payments code?". You sign in once, and you can disconnect it anytime under Your account.',
+};
 const SLACK: QA[] = [
   {
     q: "What can it see in Slack?",
@@ -47,7 +52,8 @@ const SLACK: QA[] = [
 
 /** Questions, folded: the answers are there for whoever looks, and take no room for whoever doesn't. */
 export default function Faq() {
-  const items = SLACK_LIVE ? [...ALWAYS.slice(0, 5), ...SLACK, ALWAYS[5]] : ALWAYS;
+  const first = [...ALWAYS.slice(0, 4), ...(APP_LIVE ? [CLAUDE] : []), ALWAYS[4]];
+  const items = [...first, ...(SLACK_LIVE ? SLACK : []), ALWAYS[5]];
   return (
     <section id="faq" className={s.section} data-tone="light" aria-labelledby="faq-title">
       <div className={s.inner}>
