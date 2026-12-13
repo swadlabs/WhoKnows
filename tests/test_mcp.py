@@ -7,6 +7,7 @@ import secrets
 import time
 import unittest
 import urllib.parse
+from unittest import mock
 
 from test_api import SHOP, Browser
 from test_auth import ENV, FakeProviders
@@ -14,6 +15,7 @@ from whoknows.accounts import Accounts
 from whoknows.api import App
 from whoknows.auth import SignIn
 from whoknows.notify import LogMailer
+from whoknows import oauth
 from whoknows.oauth import OAuthError, redirect_matches, redirect_ok
 
 BASE = "https://whoknows.test"
@@ -161,6 +163,30 @@ class OAuthTests(McpCase):
         bad = self.app.handle("POST", "/oauth/register", {"Content-Type": "application/json"},
                               json.dumps({"redirect_uris": ["http://evil.example/cb"]}).encode())
         self.assertEqual(bad.body["error"], "invalid_redirect_uri")
+
+    def test_fetching_an_apps_details_says_who_is_asking(self):
+        # claude.ai's Cloudflare turns away Python's default User-Agent, so Claude couldn't sign in.
+        sent = []
+
+        class Answer:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self, n):
+                return json.dumps(DOCS[APP_DOC]).encode()
+
+        class Opener:
+            def open(self, request, timeout):
+                sent.append(request)
+                return Answer()
+
+        with mock.patch.object(oauth, "public_address", return_value=True), \
+                mock.patch.object(oauth.urllib.request, "build_opener", return_value=Opener()):
+            self.assertEqual(oauth._fetch_document(APP_DOC)["client_name"], "Example AI")
+        self.assertEqual(sent[0].get_header("User-agent"), "whoknows")
 
     def test_back_address_rules(self):
         self.assertTrue(redirect_ok("https://claude.ai/api/mcp/auth_callback"))

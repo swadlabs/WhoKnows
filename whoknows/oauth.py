@@ -103,7 +103,9 @@ def _fetch_document(url: str) -> dict:
         raise OAuthError("invalid_client", "That app's address isn't one WhoKnows will fetch.")
     opener = urllib.request.build_opener(_NoRedirects)
     try:
-        with opener.open(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=5) as r:
+        # A User-Agent of our own: Cloudflare (in front of claude.ai, for one) turns away Python's default.
+        request = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "whoknows"})
+        with opener.open(request, timeout=5) as r:
             raw = r.read(CIMD_MAX + 1)
     except (urllib.error.URLError, OSError, ValueError):
         raise OAuthError("invalid_client", "Couldn't read that app's details.") from None
