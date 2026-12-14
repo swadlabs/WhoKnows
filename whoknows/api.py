@@ -113,7 +113,7 @@ from .mcp import McpServer
 from .msteams import MicrosoftTeams
 from .oauth import OAuthError, OAuthServer, consent_page, signin_page
 from .sources import GitHub, SourceError
-from .notice import FILES_FROM, notice
+from .notice import files_from, notice
 from .summary import summarizer_from_env
 
 MAX_BODY = 64 * 1024
@@ -218,6 +218,7 @@ class App:
         self.web = web
         self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
         self.summarize = summarize  # summary.py: a few plain words from the shared quotes; off without its key
+        self.files_from = files_from(accounts, now())  # repo files are read from this day on (notice.py)
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
         self.app_url = app_url or None  # the web app's page, for links sent from Slack
@@ -338,12 +339,12 @@ class App:
             return _error(401, "Sign in first.")
 
         if path == "/api/me" and method == "GET":
-            told = self.accounts.saw_notice(me["id"], notice()["id"])
+            told = self.accounts.saw_notice(me["id"], self.notice()["id"])
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
                                "waiting_on_you": self.accounts.waiting_on(me["id"]),
-                               **({} if told else {"notice": notice()})})
+                               **({} if told else {"notice": self.notice()})})
         if path == "/api/me/notice" and method == "POST":  # "Got it" on the web app's banner
-            self.accounts.mark_notice(me["id"], notice()["id"])
+            self.accounts.mark_notice(me["id"], self.notice()["id"])
             return _json(200, {"seen": True})
         if path == "/api/me" and method == "DELETE":
             if str(data.get("confirm", "")).strip().lower() != "delete my account":
@@ -723,6 +724,9 @@ class App:
         except AskError as e:
             return _error(e.status, str(e))
 
+    def notice(self) -> dict:
+        return notice(self.files_from)
+
     def ask_for(self, team_id: str, user_id: str, question: str, summary: bool = True) -> dict:
         """One member's agent asks everyone else's: the answer, with anything held back turned into requests.
         The web app, Slack, Teams and MCP all come through here. With a summarizer, the answer also gets a few
@@ -750,9 +754,9 @@ class App:
                 self._tell(held["owner"], rid)
         result["waiting"] = waiting
         # Anyone not yet told about a change hears it here, once, in whatever app they asked from.
-        if not self.accounts.saw_notice(user_id, notice()["id"]):
-            result["notice"] = notice()
-            self.accounts.mark_notice(user_id, notice()["id"])
+        if not self.accounts.saw_notice(user_id, self.notice()["id"]):
+            result["notice"] = self.notice()
+            self.accounts.mark_notice(user_id, self.notice()["id"])
         if summary and self.summarize and result["quotes"]:
             text = self.summarize(question, result["quotes"])
             if text:
@@ -810,7 +814,7 @@ class App:
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
             sources = [self._source(team_id, c) for c in self.accounts.connections(team_id)]
             # Files are read only once everyone has had a week's notice (notice.py). REBUILD_AFTER picks it up.
-            team = MemberTeam(members, sources, files=self.now() >= FILES_FROM)
+            team = MemberTeam(members, sources, files=self.now() >= self.files_from)
             if built:
                 built[2].close()
             self._built[team_id] = (version, self.now(), team)
