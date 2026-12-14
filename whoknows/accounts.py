@@ -106,6 +106,9 @@ CREATE TABLE IF NOT EXISTS busy (
     user_id TEXT PRIMARY KEY REFERENCES users(id), quiet_from TEXT, quiet_to TEXT, tz TEXT, busy_until REAL);
 CREATE TABLE IF NOT EXISTS held_notices (
     request_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS seen_notices (
+    user_id TEXT NOT NULL REFERENCES users(id), notice TEXT NOT NULL, seen REAL NOT NULL,
+    PRIMARY KEY (user_id, notice));
 CREATE INDEX IF NOT EXISTS requests_owner ON requests (team_id, owner_id, status);
 """
 
@@ -425,6 +428,14 @@ class Accounts:
         self._do("INSERT INTO prefs (user_id, email_requests) VALUES (?, ?) "
                  "ON CONFLICT (user_id) DO UPDATE SET email_requests = excluded.email_requests", (user_id, int(bool(on))))
         return {"requests": self.wants_email(user_id), "address": self.email_of(user_id)}
+
+    def saw_notice(self, user_id: str, notice: str) -> bool:
+        return self._one("SELECT 1 FROM seen_notices WHERE user_id = ? AND notice = ?", (user_id, notice)) is not None
+
+    def mark_notice(self, user_id: str, notice: str) -> None:
+        """Whoever was told about a change isn't told again (notice.py)."""
+        self._do("INSERT OR IGNORE INTO seen_notices (user_id, notice, seen) VALUES (?, ?, ?)",
+                 (user_id, notice, time.time()))
 
     def waiting_on(self, user_id: str) -> int:
         """How many requests are waiting on this person, across all their teams."""
@@ -770,7 +781,7 @@ class Accounts:
             self._do(sql, (user_id, user_id))
         for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_people", "user_id"),
-                              ("oauth_codes", "user_id"), ("oauth_tokens", "user_id"),
+                              ("seen_notices", "user_id"), ("oauth_codes", "user_id"), ("oauth_tokens", "user_id"),
                               ("invites", "created_by"), ("identities", "user_id")):
             self._do(f"DELETE FROM {table} WHERE {column} = ?", (user_id,))
         self._do("DELETE FROM users WHERE id = ?", (user_id,))
@@ -802,7 +813,7 @@ class Accounts:
                               ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
                               ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_tenants", "installed_by"),
-                              ("ms_people", "user_id"), ("oauth_tokens", "user_id")):
+                              ("ms_people", "user_id"), ("oauth_tokens", "user_id"), ("seen_notices", "user_id")):
             # Where both accounts had a row (the same team, say), the web account's stays.
             self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
         self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "

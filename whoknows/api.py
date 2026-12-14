@@ -113,6 +113,7 @@ from .mcp import McpServer
 from .msteams import MicrosoftTeams
 from .oauth import OAuthError, OAuthServer, consent_page, signin_page
 from .sources import GitHub, SourceError
+from .notice import FILES_FROM, notice
 from .summary import summarizer_from_env
 
 MAX_BODY = 64 * 1024
@@ -337,8 +338,13 @@ class App:
             return _error(401, "Sign in first.")
 
         if path == "/api/me" and method == "GET":
+            told = self.accounts.saw_notice(me["id"], notice()["id"])
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
-                               "waiting_on_you": self.accounts.waiting_on(me["id"])})
+                               "waiting_on_you": self.accounts.waiting_on(me["id"]),
+                               **({} if told else {"notice": notice()})})
+        if path == "/api/me/notice" and method == "POST":  # "Got it" on the web app's banner
+            self.accounts.mark_notice(me["id"], notice()["id"])
+            return _json(200, {"seen": True})
         if path == "/api/me" and method == "DELETE":
             if str(data.get("confirm", "")).strip().lower() != "delete my account":
                 return _error(400, 'Type "delete my account" to confirm.')
@@ -743,6 +749,10 @@ class App:
             if new:
                 self._tell(held["owner"], rid)
         result["waiting"] = waiting
+        # Anyone not yet told about a change hears it here, once, in whatever app they asked from.
+        if not self.accounts.saw_notice(user_id, notice()["id"]):
+            result["notice"] = notice()
+            self.accounts.mark_notice(user_id, notice()["id"])
         if summary and self.summarize and result["quotes"]:
             text = self.summarize(question, result["quotes"])
             if text:
@@ -799,7 +809,8 @@ class App:
                 logins, emails = self.accounts.handles(m["id"])
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
             sources = [self._source(team_id, c) for c in self.accounts.connections(team_id)]
-            team = MemberTeam(members, sources)
+            # Files are read only once everyone has had a week's notice (notice.py). REBUILD_AFTER picks it up.
+            team = MemberTeam(members, sources, files=self.now() >= FILES_FROM)
             if built:
                 built[2].close()
             self._built[team_id] = (version, self.now(), team)

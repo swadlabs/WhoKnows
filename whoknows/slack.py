@@ -114,6 +114,10 @@ def answer_blocks(result: dict) -> list[dict]:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text":
                        f":hourglass_flowing_sand: *Waiting on {_plain(w['person'])}.* Their agent asks them before quoting "
                        f"them.{busy} You'll get a DM when they answer."}})
+    if result.get("notice"):  # once per person (notice.py)
+        n = result["notice"]
+        blocks += [{"type": "divider"}, {"type": "section", "text": {"type": "mrkdwn", "text":
+                    f":information_source: *{_plain(n['title'])}*\n{_plain(n['text'])}\n<{n['link']}|What we read and why>"}}]
     return blocks
 
 

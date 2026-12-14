@@ -130,9 +130,9 @@ def _slug(name: str, taken: set) -> str:
     return slug
 
 
-def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None) -> dict:
+def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, read_files: bool = True) -> dict:
     """People, parts and cards for a real repo, from its own history. `repo` is a path to a checkout or a
-    source from sources.py (a GitHub repo, say)."""
+    source from sources.py (a GitHub repo, say). With read_files off, only the history: no file text."""
     source = repo if hasattr(repo, "commits") else LocalGit(repo)
     now = time.time() if now is None else now
     commits = [c for c in source.commits(days) if not BOT.search(c["name"]) and not BOT.search(c["email"])]
@@ -207,7 +207,7 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None) 
             pair = (key_of[c["email"]], f)
             latest[pair] = max(latest.get(pair, 0), c["at"])
     touched_at = {f: max(t for (_, g), t in latest.items() if g == f) for f in files}
-    read = source.files(sorted(files, key=lambda f: -touched_at[f])) if hasattr(source, "files") else {}
+    read = source.files(sorted(files, key=lambda f: -touched_at[f])) if read_files and hasattr(source, "files") else {}
     texts = {pid[k]: {} for k in order}
     for f, text in read.items():
         best = max((k for k in order if times[(k, f)]), key=lambda k: (times[(k, f)], latest[(k, f)]), default=None)

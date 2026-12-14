@@ -65,10 +65,11 @@ def owner_of(person: dict, members: list[dict]) -> dict | None:
 
 
 class MemberTeam:
-    def __init__(self, members: list[dict], sources: list, days: int = 365, now: float | None = None, workdir=None):
+    def __init__(self, members: list[dict], sources: list, days: int = 365, now: float | None = None, workdir=None,
+                 files: bool = True):
         self.members = members
         self._lock = threading.Lock()  # the network isn't safe to use from two requests at once
-        infos = [build_team(source, days, top=500, now=now) for source in sources]
+        infos = [build_team(source, days, top=500, now=now, read_files=files) for source in sources]
         several = len(infos) > 1  # then a part is named with its repo, so two repos' README.md stay apart
         cards = {m["id"]: Card(m["id"]) for m in members}
         notes = {m["id"]: [] for m in members}
