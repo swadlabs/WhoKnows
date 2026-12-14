@@ -24,7 +24,8 @@ export type Answer = {
   asked: number;
   know: number;
   who: { person: string; level: string; why: string }[];
-  quotes: { person: string; text: string }[];
+  quotes: { person: string; text: string; from?: string }[];
+  summary?: string; // written by AI from the quotes, when the server has it on
   notified: number;
   waiting: { person: string; request: string; busy_until?: number }[];
 };

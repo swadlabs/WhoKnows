@@ -1,7 +1,8 @@
 """Where a real team's history comes from.
 
-A source gives repo.build_team two things: recent commits (who, when, what they
-said, which files) and the CODEOWNERS rules. LocalGit reads a checkout on disk,
+A source gives repo.build_team three things: recent commits (who, when, what they
+said, which files), the CODEOWNERS rules, and the text of the files that history
+touches (files.py decides which files count and how much of each). LocalGit reads a checkout on disk,
 the way repo.py always has. GitHub reads the same things through GitHub's API,
 so a team can point WhoKnows at a repo without cloning it:
 
@@ -9,7 +10,8 @@ so a team can point WhoKnows at a repo without cloning it:
 
 Set GITHUB_TOKEN for private repos and for the higher rate limit (5,000
 requests an hour instead of 60). Each commit's file list is one request, so
-max_commits keeps a first run inside the limit.
+max_commits keeps a first run inside the limit; each file read is one more, up
+to files.MAX_FILES.
 
 Standard library only. The HTTP call is one function (fetch) so tests can hand
 it canned answers.
@@ -20,12 +22,15 @@ from __future__ import annotations
 import base64
 import json
 import os
+import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from . import files as filetext
 
 
 class SourceError(RuntimeError):
@@ -46,6 +51,29 @@ class LocalGit:
     def codeowners(self) -> list[tuple[str, str]]:
         from .repo import read_codeowners
         return read_codeowners(self.path)
+
+    def files(self, paths: list[str]) -> dict[str, str]:
+        """The text of these files as they are at HEAD, the ones worth reading (files.py), in one git call."""
+        picked = filetext.pick(paths)
+        if not picked:
+            return {}
+        query = "".join(f"HEAD:{p}\n" for p in picked).encode()
+        out = subprocess.run(["git", "-C", str(self.path), "cat-file", "--batch"], input=query,
+                             capture_output=True, check=True).stdout
+        texts, total, at = {}, 0, 0
+        for p in picked:
+            end = out.index(b"\n", at)
+            head = out[at:end].split()
+            at = end + 1
+            if len(head) < 3 or head[-1] == b"missing":
+                continue  # deleted since, or not a file
+            size = int(head[2])
+            raw, at = out[at:at + size], at + size + 1
+            text = filetext.text_of(p, raw) if head[1] == b"blob" else None
+            if text and total + len(text) <= filetext.MAX_TOTAL:
+                texts[p] = text
+                total += len(text)
+        return texts
 
 
 def _fetch(url: str, headers: dict) -> tuple[int, dict, object]:
@@ -151,6 +179,37 @@ class GitHub:
                     rules += [(pattern, owner) for owner in owners]
             return rules
         return []
+
+    def files(self, paths: list[str]) -> dict[str, str]:
+        """The text of these files on the default branch: one request for the tree, one for each file read.
+        A file that can't be read is left out; a rate limit stops reading and keeps what's already in."""
+        picked = filetext.pick(paths)
+        if not picked:
+            return {}
+        try:
+            branch = (self._get("") or {}).get("default_branch") or "HEAD"
+            tree = self._get(f"/git/trees/{urllib.parse.quote(branch, safe='')}", recursive=1) or {}
+        except SourceError:
+            return {}
+        blobs = {t["path"]: t for t in tree.get("tree") or [] if t.get("type") == "blob"}
+        texts, total = {}, 0
+        for p in picked:
+            entry = blobs.get(p)
+            if not entry or not filetext.wanted(p, entry.get("size")):
+                continue
+            try:
+                data = self._get(f"/git/blobs/{entry['sha']}") or {}
+            except SourceError as e:
+                if "rate limit" in str(e):
+                    break
+                continue
+            if data.get("encoding") != "base64":
+                continue
+            text = filetext.text_of(p, base64.b64decode(data.get("content", "")))
+            if text and total + len(text) <= filetext.MAX_TOTAL:
+                texts[p] = text
+                total += len(text)
+        return texts
 
 
 def open_source(where: str, **kwargs):

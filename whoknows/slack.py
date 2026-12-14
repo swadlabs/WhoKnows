@@ -44,6 +44,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .notify import where_from
+
 API = "https://slack.com/api/"
 SCOPES = "commands,chat:write,im:write,users:read,users:read.email"
 MAX_AGE = 5 * 60  # how old a signed request from Slack may be
@@ -100,8 +102,12 @@ def answer_blocks(result: dict) -> list[dict]:
     else:
         lines = [f"{n}. *{_plain(w['person'])}* {_plain(w['why'])}" for n, w in enumerate(result["who"], 1)]
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Who knows*\n" + "\n".join(lines)}})
+    if result.get("summary"):
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*In short*\n{_plain(result['summary'])}"}})
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
+                       "Written by AI from the quotes below. Check them before you act on it."}]})
     for q in result["quotes"]:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*What {_plain(q['person'])} wrote*\n{_quote(q['text'])}"}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*What {_plain(q['person'])} wrote* · {_plain(q.get('from', 'their commit messages'))}\n{_quote(q['text'])}"}})
     for w in result.get("waiting", []):
         busy = (f" They're busy until <!date^{int(w['busy_until'])}^{{time}}|later>, so it reaches them then."
                 if w.get("busy_until") else "")
@@ -113,7 +119,7 @@ def answer_blocks(result: dict) -> list[dict]:
 
 def request_blocks(req: dict, done: str | None = None) -> list[dict]:
     """A request in someone's DMs: the question, the exact words, and the three choices (or what they chose)."""
-    where = "your notes" if req["path"].endswith("mine.md") else "your commit messages"
+    where = where_from(req["path"])
     blocks = [{"type": "section", "text": {"type": "mrkdwn", "text":
                f"*{_plain(req['asker_name'])}* asked: “{_plain(req['question'])}”\n"
                f"Their agent would like to share this from {where}:\n{_quote(req['quote'])}"}}]
@@ -281,7 +287,7 @@ class Slack:
             if word == "share" or text.lower() in ("ask first", "ask me first"):
                 mode = "share" if word == "share" else "ask"
                 self.accounts.set_sharing(team_id, me["id"], mode)
-                return say("Your agent quotes your commits and notes on its own." if mode == "share" else
+                return say("Your agent quotes your commits, files and notes on its own." if mode == "share" else
                            "Your agent asks you first. Requests come here as DMs, with Always allow, Allow once and Deny.")
             if word == "github":
                 if not self.app.gh_app.on:
@@ -509,7 +515,7 @@ class Slack:
         blocks = [
             {"type": "header", "text": {"type": "plain_text", "text": "Your agent"}},
             {"type": "section", "text": {"type": "mrkdwn", "text":
-             "*When a teammate's agent wants to quote your commits and notes*\n"
+             "*When a teammate's agent wants to quote your commits, files and notes*\n"
              + ("It quotes them on its own." if sharing["default"] == "share" else "It asks you first, here in your DMs.")}},
             {"type": "actions", "elements": [mode("share", "Share on its own"), mode("ask", "Ask me first")]},
             {"type": "section", "text": {"type": "mrkdwn", "text": "*Your notes*\n" + (_quote(notes) if notes else

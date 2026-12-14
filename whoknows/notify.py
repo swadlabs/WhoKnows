@@ -108,10 +108,17 @@ def mailer_from_env(env=None):
     return Resend(key, env.get("WHOKNOWS_MAIL_FROM", "").strip() or "WhoKnows <onboarding@resend.dev>")
 
 
+def where_from(path: str) -> str:
+    """Where a held quote comes from, for the person it's from: their notes, a repo file, or their commits."""
+    if path.endswith("mine.md"):
+        return "your notes"
+    return path[len("files/"):] if path.startswith("files/") else "your commit messages"
+
+
 def request_email(asker: str, team: str, question: str, path: str, quote: str, links: dict) -> tuple[str, str, str]:
     """(subject, text, html) for one request. links maps each choice to its URL."""
     subject = f"{asker}'s agent would like to share something of yours"
-    where = "your notes" if path.endswith("mine.md") else "your commit messages"
+    where = where_from(path)
     lines = [f"{asker} asked in {team}: \"{question}\"", "",
              f"Their agent would like to share this from {where}:", "", f"  \"{quote}\"", ""]
     lines += [f"{label}: {links[c]}" for c, label in CHOICES]
