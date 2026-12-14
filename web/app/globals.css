@@ -14,6 +14,8 @@
 
   /* paper and ink */
   --ground: #f2f1ed;
+  /* the calm page's ground, in light and dark alike (the demo is always on paper) */
+  --page: #f4f3ef;
   --surface: #ffffff;
   --surface-2: #e9e8e3;
   --surface-3: #dcdbd5;
@@ -237,38 +239,6 @@ p {
   top: 16px;
 }
 
-/* The field (lib/field.ts): one fixed WebGL canvas behind the page, seen through windows that sections mark.
-   Each window's own background is its stand-in without WebGL; once the field is live it goes transparent,
-   and so do the grounds it would otherwise hide behind (the body's paper stays on the page root). */
-.field-canvas {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-}
-.field-window {
-  position: absolute;
-  inset: 0;
-}
-.field-hero {
-  background:
-    radial-gradient(60% 80% at 85% 20%, var(--g-red) 0%, transparent 60%),
-    radial-gradient(55% 70% at 15% 85%, var(--g-blue) 0%, transparent 65%),
-    linear-gradient(118deg, var(--g-blue) 0%, var(--g-green) 22%, var(--g-yellow) 42%, var(--g-orange) 60%, var(--g-red) 76%, var(--g-yellow) 100%);
-}
-.field-night {
-  background: var(--night);
-}
-.field-glow {
-  background: transparent;
-}
-html.field-live body,
-html.field-live .field-window {
-  background: transparent;
-}
-
 /* Buttons: one family. Primary is solid ink.
    On hover a pill fills in two layers 300ms apart, rising from the bottom (selectedbase's buttons):
    ::before is a tint of the label colour, ::after the full fill. Presses scale to 0.97 (100ms in, 150ms out). */
@@ -402,30 +372,27 @@ html.field-live .field-window {
   }
 }
 
-/* Section heads: big mono, set like the poster, a hairline above. */
+/* Section heads: a plain sentence-case title over its lede, a hairline above the section. */
 .section-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 24px 48px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line-strong);
-  margin-bottom: 48px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 40px;
 }
 .section-title {
   grid-column: 1 / -1;
-  font-family: var(--font-display);
-  font-size: clamp(3.25rem, 8.4vw, 8rem);
-  line-height: 0.9;
-  letter-spacing: 0.005em;
-  text-transform: uppercase;
-  font-weight: 400;
+  font-family: var(--font-ui);
+  font-size: clamp(2rem, 3.2vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 600;
 }
-.section-title .push {
-  display: block;
-  padding-left: clamp(0px, 22vw, 380px);
+/* Titles were set in two lines; now they read as one sentence. */
+.section-title .push::before {
+  content: " ";
 }
 .section-lede {
-  grid-column: 2;
+  grid-column: 1;
   max-width: 52ch;
   color: var(--ink-dim);
   font-size: 1.0625rem;
@@ -443,9 +410,6 @@ html.field-live .field-window {
   .section-lede {
     grid-column: 1;
   }
-  .section-title .push {
-    padding-left: 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -453,29 +417,6 @@ html.field-live .field-window {
   *::before,
   *::after {
     scroll-behavior: auto !important;
-  }
-}
-
-/* Film grain over everything, like the paper the reference is printed on.
-   Ink specks on paper, light specks over the night. The noise is baked into two small tiles and holds still:
-   the SVG-filter mask it used to be, jittering every 100ms, cost about half of every scroll frame on a laptop. */
-.grain {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  pointer-events: none;
-  background: url("./grain-ink.png") 0 0 / 128px 128px;
-  opacity: 0.05;
-  transition: opacity 500ms var(--ease-move);
-}
-html[data-under="dark"] .grain {
-  background-image: url("./grain-light.png");
-  opacity: 0.09;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .grain {
-    background-image: url("./grain-light.png");
-    opacity: 0.06;
   }
 }
 

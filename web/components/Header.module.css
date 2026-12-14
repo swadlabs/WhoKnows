@@ -1,212 +1,73 @@
 .header {
-  position: fixed;
-  inset: 0 0 auto;
+  position: sticky;
+  top: 0;
   z-index: 60;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  height: 72px;
+  background: rgb(244 243 239 / 0.94);
+  border-bottom: 1px solid var(--line);
+  color: #101010;
+}
+.bar {
+  max-width: 1160px;
+  height: 64px;
+  margin: 0 auto;
   padding: 0 var(--gutter);
-  color: var(--field-ink);
-  pointer-events: none;
-  transition: color 500ms var(--ease-move);
-}
-.header[data-ink="dark"] {
-  color: var(--night-ink);
-}
-.header > * {
-  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 .mark {
   font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: 1.375rem;
-  letter-spacing: -0.055em;
-  text-decoration: none;
-}
-@media (pointer: coarse) {
-  .mark {
-    padding: 6px 0;
-  }
-}
-.mark span {
-  letter-spacing: 0;
-}
-.menuBtn {
-  min-width: 64px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  text-align: right;
-  transition: opacity var(--t-hover) ease;
-}
-@media (hover: hover) and (pointer: fine) {
-  .menuBtn:hover {
-    opacity: 0.65;
-  }
-}
-
-.panel {
-  position: fixed;
-  inset: 0;
-  z-index: 55;
-  display: flex;
-  flex-direction: column;
-  padding: 120px var(--gutter) 28px;
-  background: var(--night);
-  color: var(--night-ink);
-  overflow: hidden;
-}
-.panel[hidden] {
-  display: none;
-}
-.cols {
-  display: flex;
-  gap: clamp(40px, 8vw, 140px);
-}
-.cols ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.cols a {
-  display: block;
-  overflow: hidden;
-  font-family: var(--font-ui);
   font-weight: 600;
-  font-size: clamp(1.75rem, 3.4vw, 3rem);
-  line-height: 1.1;
+  font-size: 1.25rem;
   letter-spacing: -0.04em;
   text-decoration: none;
-  padding: 2px 0;
+  padding: 10px 0;
 }
-.cols a span {
-  display: inline-block;
-  /* hover uses `translate`, never `transform`: GSAP owns transform for the reveal, and a CSS transition on it
-     makes GSAP read a half-finished offset as the resting position */
-  transition: translate var(--t-ui) var(--ease-out), opacity var(--t-hover) ease;
+.mark span {
+  color: var(--pop);
 }
-@media (hover: hover) and (pointer: fine) {
-  .cols:hover a span {
-    opacity: 0.4;
-  }
-  .cols a:hover span {
-    opacity: 1;
-    translate: 8px 0;
-  }
-}
-.panelMark {
-  margin-top: auto;
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: clamp(5rem, 23vw, 22rem);
-  line-height: 0.8;
-  letter-spacing: -0.07em;
-  color: var(--night-3);
-  user-select: none;
-}
-.panelFoot {
+.links {
   display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  margin-top: 24px;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  color: var(--night-dim);
+  gap: 28px;
+  font-size: 0.9375rem;
 }
-@media (max-width: 640px) {
-  .cols {
-    flex-direction: column;
-    gap: 24px;
-  }
-  .panelFoot {
-    flex-direction: column;
-  }
-}
-
-/* The one always-visible way to get WhoKnows (plan 9.2): a hairline pill beside Menu, drawn in the header's ink. */
-.right {
-  display: flex;
-  align-items: center;
-  gap: 20px;
-}
-.get {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding: 0 16px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
+.links a {
+  color: #4a4a47;
   text-decoration: none;
-  white-space: nowrap;
-  transition:
-    background-color var(--t-hover) ease,
-    color var(--t-hover) ease,
-    transform 150ms var(--ease-out);
+  padding: 10px 0;
+  transition: color var(--t-hover) ease;
 }
-.get:active {
-  transform: scale(0.97);
-  transition-duration: var(--t-press);
-}
-@media (hover: hover) and (pointer: fine) {
-  .header:not([data-ink="dark"]) .get:hover {
-    background: var(--field-ink);
-    color: var(--ground);
-  }
-  .header[data-ink="dark"] .get:hover {
-    background: var(--night-ink);
-    color: var(--night);
-  }
-}
-@media (max-width: 400px) {
-  .right {
-    gap: 12px;
-  }
-  .get {
-    padding: 0 12px;
-  }
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .signIn {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-  white-space: nowrap;
+  font-size: 0.9375rem;
+  text-decoration: none;
+  padding: 12px 10px;
 }
-.signIn[hidden] {
-  display: none;
+.start {
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  background: #101010;
+  color: #f4f3ef;
+  border-radius: 8px;
+  padding: 11px 16px;
+  transition: background-color var(--t-hover) ease;
 }
-@media (max-width: 400px) {
-  .signIn {
-    display: none; /* the menu has it, and the pill and Menu need the room */
+@media (hover: hover) and (pointer: fine) {
+  .links a:hover {
+    color: #101010;
+  }
+  .start:hover {
+    background: #333;
   }
 }
-.get[hidden] {
-  display: none;
-}
-
-/* Phones: past the hero the header has the page's own ground and a hairline (the night's over the dark sections). */
 @media (max-width: 760px) {
-  .header {
-    transition:
-      color 500ms var(--ease-move),
-      background-color 300ms ease,
-      box-shadow 300ms ease;
-  }
-  .header[data-solid] {
-    background-color: var(--ground);
-    box-shadow: 0 1px 0 var(--line);
-  }
-  .header[data-solid][data-ink="dark"] {
-    background-color: var(--night);
-    box-shadow: 0 1px 0 rgb(237 237 233 / 0.14);
+  .links {
+    display: none;
   }
 }
