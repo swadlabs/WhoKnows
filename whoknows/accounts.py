@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS busy (
     user_id TEXT PRIMARY KEY REFERENCES users(id), quiet_from TEXT, quiet_to TEXT, tz TEXT, busy_until REAL);
 CREATE TABLE IF NOT EXISTS held_notices (
     request_id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, created REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS seen_notices (
     user_id TEXT NOT NULL REFERENCES users(id), notice TEXT NOT NULL, seen REAL NOT NULL,
     PRIMARY KEY (user_id, notice));
@@ -428,6 +429,11 @@ class Accounts:
         self._do("INSERT INTO prefs (user_id, email_requests) VALUES (?, ?) "
                  "ON CONFLICT (user_id) DO UPDATE SET email_requests = excluded.email_requests", (user_id, int(bool(on))))
         return {"requests": self.wants_email(user_id), "address": self.email_of(user_id)}
+
+    def first_value(self, key: str, value: str) -> str:
+        """A server-wide setting: the first value ever given for this key, kept from then on."""
+        self._do("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value))
+        return self._one("SELECT value FROM settings WHERE key = ?", (key,))["value"]
 
     def saw_notice(self, user_id: str, notice: str) -> bool:
         return self._one("SELECT 1 FROM seen_notices WHERE user_id = ? AND notice = ?", (user_id, notice)) is not None
