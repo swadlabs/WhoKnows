@@ -1,33 +1,41 @@
 import s from "./Sections.module.css";
 
-// Only what the engine does today and the Slack app will do on its first day (plan 9.3, rule 11).
-const ITEMS = [
-  "Asks your teammates' agents, so you don't have to interrupt your teammates.",
-  "Knows who worked on what from commits and CODEOWNERS. Nothing to fill in.",
-  "Shows where every answer came from, down to the commit.",
-  "Only pings someone when their own rules say it should.",
-  "Holds questions while someone's busy, then hands them over in one digest.",
-  "Never changes your code without your yes.",
+// Only what the engine does today (plan 9.3, rule 11).
+const STEPS = [
+  {
+    n: "1 · Ask",
+    title: "Ask in plain words",
+    text: "“Who knows the upload retry?” From the web app, Slack, Claude or your terminal.",
+  },
+  {
+    n: "2 · Check",
+    title: "Agents check their own person's work",
+    text: "Commits, CODEOWNERS and the notes each person gives their agent. Nothing to fill in or keep updated.",
+  },
+  {
+    n: "3 · Answer",
+    title: "You get a name and the source",
+    text: "Down to the file and commit. A person is only notified when their own rules say so; busy people get one digest later.",
+  },
 ];
 
-/** A short recap after the demo: six lines, nothing to read twice. */
+/** How it works, in three steps, right under the hero. */
 export default function WhatItDoes() {
   return (
-    <section id="how" className={s.section} data-tone="light" aria-labelledby="how-title">
+    <section id="how" className={s.section} aria-labelledby="how-title">
       <div className={s.inner}>
         <div className="section-head">
-          <h2 id="how-title" className="section-title" data-reveal="">
-            What your agent
-            <span className="push">does for you</span>
+          <h2 id="how-title" className="section-title">
+            How it works
           </h2>
+          <p className="section-lede">Every person on the team gets an agent. The agents talk, so people don&apos;t have to.</p>
         </div>
-        <ol className={s.items}>
-          {ITEMS.map((t, i) => (
-            <li key={t}>
-              <span className={s.index} aria-hidden="true">
-                {String(i + 1).padStart(2, "0")}
-              </span>
-              <span>{t}</span>
+        <ol className={s.steps}>
+          {STEPS.map((st) => (
+            <li key={st.n}>
+              <p className={s.step}>{st.n}</p>
+              <h3>{st.title}</h3>
+              <p>{st.text}</p>
             </li>
           ))}
         </ol>

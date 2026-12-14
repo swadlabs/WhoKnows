@@ -6,22 +6,16 @@ import { BEATS } from "@/lib/mission";
 import { emptyNight, fold, type NightState } from "@/lib/night";
 import { reduced, scrollToEl } from "@/lib/motion";
 import type { Bench, Call, Recording, Scenario } from "@/lib/types";
-import SmoothScroll from "./SmoothScroll";
-import Depth from "./Depth";
-import Reveal from "./Reveal";
 import Header from "./Header";
-import Preloader from "./Preloader";
 import Hero from "./Hero";
 import Mission from "./Mission";
 import Numbers from "./Numbers";
-import Lyrics from "./Lyrics";
 import BreakIt from "./BreakIt";
 import Footer from "./Footer";
 import WhatItDoes from "./WhatItDoes";
 import GetIt from "./GetIt";
 import Faq from "./Faq";
 import MiniPlayer from "./MiniPlayer";
-import CursorHint from "./CursorHint";
 
 const BASE = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -52,10 +46,6 @@ export default function Site({ recording, scenario, bench }: { recording: Record
   const [resumed, setResumed] = useState(false);
   // Every engine call the visitor causes is kept for this tab, so a reload opens where they left off (9.2.7, 4).
   const history = useRef<Call[]>([]);
-  // The visitor's own night as a recording (their calls and the engine's results), for the lyrics.
-  const played = useRef<Recording["results"]>([]);
-  const [mine, setMine] = useState<Recording | null>(null);
-  const publish = () => setMine(history.current.length ? { script: [...history.current], results: [recording.results[0], ...played.current] } : null);
   const save = (beatNow: number) => {
     try {
       sessionStorage.setItem("wk-night", JSON.stringify({ calls: history.current, beat: beatNow }));
@@ -141,16 +131,12 @@ export default function Site({ recording, scenario, bench }: { recording: Record
       try {
         const e = getEngine();
         let n = initial;
-        const results: Recording["results"] = [];
         for (const call of saved.calls) {
           const r = await e.call(call);
-          results.push(r);
           n = fold(n, r, call, people);
         }
         if (cancelled) return;
         history.current = [...saved.calls];
-        played.current = results;
-        publish();
         setNight(n);
         setBeat(saved.beat);
         setResumed(true);
@@ -174,8 +160,6 @@ export default function Site({ recording, scenario, bench }: { recording: Record
       for (const call of calls) {
         const result = await e.call(call);
         history.current.push(call);
-        played.current.push(result);
-        publish();
         let packets = 0;
         setNight((n) => {
           const next = fold(n, result, call, people);
@@ -268,8 +252,6 @@ export default function Site({ recording, scenario, bench }: { recording: Record
     setBeat(0);
     setResumed(false);
     history.current = [];
-    played.current = [];
-    setMine(null);
     try {
       sessionStorage.removeItem("wk-night");
     } catch {
@@ -282,13 +264,10 @@ export default function Site({ recording, scenario, bench }: { recording: Record
 
   return (
     <>
-      <Preloader />
-      <SmoothScroll />
-      <Depth />
-      <Reveal />
       <Header />
       <main>
         <Hero fact={fact} onStart={start} />
+        <WhatItDoes />
         <Mission
           scenario={scenario}
           night={night}
@@ -305,8 +284,6 @@ export default function Site({ recording, scenario, bench }: { recording: Record
           onReset={reset}
           resumed={resumed}
         />
-        <WhatItDoes />
-        <Lyrics recording={recording} mine={mine} scenario={scenario} />
         <Numbers bench={bench} />
         <BreakIt scenario={scenario} engine={getEngine} />
         <GetIt />
@@ -314,8 +291,6 @@ export default function Site({ recording, scenario, bench }: { recording: Record
       </main>
       <Footer />
       <MiniPlayer started={started} time={night.time} line={caption ?? lastLine(night)} />
-      <CursorHint />
-      <div className="grain" aria-hidden="true" />
     </>
   );
 }
