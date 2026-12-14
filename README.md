@@ -32,14 +32,14 @@ Started at the Cubbie Hackathon at DevHacks 2026, Track 2 (agent-to-agent coordi
 
 1. **Sign in** at [the app](https://swadlabs.github.io/WhoKnows/next/app/) with GitHub, Google or Microsoft. Use the account you commit with, so your agent can find your work.
 2. **Make a team** and send teammates an invite link. Everyone who joins gets their own agent.
-3. **Connect the team's GitHub repos.** Public ones by name; private ones after an owner installs WhoKnows' GitHub App on the organization ([docs/github-app.md](docs/github-app.md)). Each agent learns its own person's commits and the CODEOWNERS lines that name them. Contributors who never signed up get no agent, and nothing they wrote is used.
-4. **Ask.** "Who knows the upload retry?" goes to every teammate's agent at once. The ones that know answer with one line of why, and quote their person's own commit messages, naming the commit. Nobody is notified.
+3. **Connect the team's GitHub repos.** Public ones by name; private ones after an owner installs WhoKnows' GitHub App on the organization ([docs/github-app.md](docs/github-app.md)). Each agent learns its own person's commits, the CODEOWNERS lines that name them, and the files they made most of the changes to. Contributors who never signed up get no agent, and nothing they wrote is used.
+4. **Ask.** "Who knows the upload retry?" goes to every teammate's agent at once. The ones that know answer with one line of why, and quote the passage that answers it from their person's commit messages or files, naming where it came from. Nobody is notified.
 
 Under **Your agent**, each person can also write **notes for their own agent**: what they own, what to ask them about, when they're away. Teammates' agents find them by those words too, so someone with no commits yet can still be found.
 
 And each person decides what their agent may share:
 
-- **Share on its own** (the default): your agent quotes your commit messages and notes to teammates without asking you.
+- **Share on its own** (the default): your agent quotes your commit messages, files and notes to teammates without asking you.
 - **Ask me first**: teammates still see that you know and which file you changed, but your words wait. You get a request showing exactly what would be shared, in the app and by email, with three choices: **Always allow** (that teammate, from now on), **Allow once** (just this), or **Deny**. They see the quote only after a yes.
 
 It works the same **in Slack**: `/whoknows` asks, requests come as DMs with the three buttons, and the Home tab has your settings. See [docs/slack.md](docs/slack.md). **In Microsoft Teams** you chat with the WhoKnows bot the same way, and answers always come to your own chat with it ([docs/teams.md](docs/teams.md)). **In AI apps** like Claude, add `<API>/mcp` as a connector, sign in, and ask from there ([docs/mcp.md](docs/mcp.md)).
@@ -182,7 +182,7 @@ Someone around answers within 15 minutes, and someone away 15 minutes after they
 
 ## Try it on a real repo
 
-The demo runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, plus any CODEOWNERS lines that name them. Ask who knows something: every agent checks its own person's history, the ones who know answer with one line of why, and they quote their own commit messages about it, naming the commit. Nobody is notified.
+The demo runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, any CODEOWNERS lines that name them, and the text of the files they made most of the changes to (PDFs and Word files too, with `pypdf` installed for PDFs). Ask who knows something: every agent checks its own person's history and files, the ones who know answer with one line of why, and they quote the passage that answers it, from a commit message or a file, naming where it came from. Files that look like keys are never read, and a file with a key in it is never quoted. Nobody is notified.
 
 ```sh
 git clone https://github.com/pallets/flask
@@ -195,22 +195,22 @@ Or skip the clone and read it straight from GitHub's API (set `GITHUB_TOKEN` for
 python3 -m whoknows.repo github:pallets/flask "who knows the session cookie code?"
 ```
 
-Real output, Flask at commit d086db85:
+Real output, Flask at commit 49943b5a:
 
 ```
 WhoKnows on flask: 60 people with an agent, 211 files, 576 commits from the last 1825 days.
 
 > who knows the session cookie code?
-  Asked 60 agents at once. 6 know, 54 said no. People notified: 0.
+  Asked 60 agents at once. 7 know, 53 said no. People notified: 0.
   1. David Lord changed src/flask/sessions.py in June 2024: add SESSION_COOKIE_PARTITIONED config (one of 21 changes they made to it)
   2. Éloi Rivard changed docs/config.rst in April 2024: document caveats on SESSION_COOKIE_DOMAIN
   3. lkk7 changed src/flask/testing.py in July: Fix IPv6 session transactions
-  4. James Addison changed src/flask/sessions.py in March 2025: secret key rotation: fix key list ordering
-  5. Kevin Kirsche changed src/flask/sessions.py in June 2022: session expiration datetime is UTC timezone-aware
-  What they wrote, quoted from their own commit messages:
-  - David Lord: "add SESSION_COOKIE_PARTITIONED config (commit 9efc1ebe, 2024-06-10)"
-  - Éloi Rivard: "document caveats on SESSION_COOKIE_DOMAIN (commit 4a1766c2, 2024-04-15) Changing this value might result in browsers with several competing session cookies. In that situation there is no guarantee of which one will be sent first, and be used as the"
-  - lkk7: "Fix IPv6 session transactions (commit de8429ff, 2026-07-14)"
+  4. ADITYA SAH made most of the changes to docs/patterns/javascript.rst
+  5. James Addison changed src/flask/sessions.py in March 2025: secret key rotation: fix key list ordering
+  What they wrote, quoted from their own commit messages and files:
+  - David Lord (docs/web-security.rst): "app.config.update( SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,"
+  - David Lord (tests/test_basic.py): "APPLICATION_ROOT="/test", SESSION_COOKIE_DOMAIN=".example.com", SESSION_COOKIE_HTTPONLY=False,"
+  - Éloi Rivard (their commit messages): "document caveats on SESSION_COOKIE_DOMAIN (commit 4a1766c2, 2024-04-15) Changing this value might result in browsers with several competing session cookies. In that situation there is no guarantee of which one will be sent first, and be used as the"
 ```
 
 <details>
@@ -218,19 +218,19 @@ WhoKnows on flask: 60 people with an agent, 211 files, 576 commits from the last
 
 ```
 > why do blueprints need unique names?
-  Asked 60 agents at once. 10 know, 50 said no. People notified: 0.
-  1. David Lord changed src/flask/blueprints.py in November 2021: same blueprint cannot be registered with same name (one of 16 changes they made to it)
-  2. lkk7 changed src/flask/app.py in July: Fix IPv6 server name parsing
-  3. kadai0308 changed src/flask/sansio/blueprints.py in May 2025: use template_filter without parens
-  4. abhiram kamini changed docs/server.rst in May 2025: Update server.rst
-  5. kotvkvante changed docs/patterns/appfactories.rst in January 2025: fix bash cli syntax error and app name
-  What they wrote, quoted from their own commit messages:
-  - David Lord: "same blueprint cannot be registered with same name (commit 48f2afbf, 2021-11-12)"
+  Asked 60 agents at once. 3 know, 57 said no. People notified: 0.
+  1. David Lord made most of the changes to tests/test_blueprints.py
+  2. pgjones made most of the changes to src/flask/sansio/blueprints.py
+  3. kotvkvante made most of the changes to docs/patterns/appfactories.rst
+  What they wrote, quoted from their own commit messages and files:
+  - David Lord (tests/test_blueprints.py): "def test_unique_blueprint_names(app, client) -> None: bp = flask.Blueprint("bp", __name__) bp2 = flask.Blueprint("bp", __name__)"
+  - David Lord (docs/signals.rst): "The name for the signal here makes it unique and also simplifies debugging. You can access the name of the signal with the :attr:`~blinker.base.NamedSignal.name` attribute."
+  - pgjones (src/flask/sansio/blueprints.py): "f"The name '{self_name}' is already registered for" f" {bp_desc} blueprint{existing_at}. Use 'name=' to" f" provide a unique name.""
 ```
 
 </details>
 
-It matches the words in file paths and commit messages, so it finds what people wrote down, not what they know but never committed. Words that appear in most paths, like the package's own name, are ignored, and so are words like "code" and "fix" that say nothing about which part a question is about.
+It matches the words in file paths, commit messages and files, so it finds what people wrote down, not what they know but never committed. Words that appear in most paths, like the package's own name, are ignored, and so are words like "code" and "fix" that say nothing about which part a question is about.
 
 ## Run it yourself
 
@@ -377,7 +377,7 @@ GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the s
 
 ## Run it for a real team
 
-The demo team is made up. The API runs WhoKnows for real people, and [the app](#use-it-with-your-team) is its front end: people sign in with GitHub, Google or Microsoft, make a team, invite each other with a link, and connect the team's GitHub repos. Each member gets an agent that knows their own commits (found by their GitHub login or a verified email) and the CODEOWNERS lines that name them.
+The demo team is made up. The API runs WhoKnows for real people, and [the app](#use-it-with-your-team) is its front end: people sign in with GitHub, Google or Microsoft, make a team, invite each other with a link, and connect the team's GitHub repos. Each member gets an agent that knows their own commits (found by their GitHub login or a verified email), the CODEOWNERS lines that name them, and the files they made most of the changes to.
 
 ```sh
 export WHOKNOWS_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(48))")
@@ -388,6 +388,7 @@ export GITHUB_TOKEN=...                   # optional: a higher rate limit. Keep 
 export WHOKNOWS_WEB_ORIGIN=https://app.example.com  # optional: the app, if it's on another site
 export WHOKNOWS_ALLOW=maya,@example.com   # optional: only these people may sign in
 export RESEND_API_KEY=...                 # optional: email people when a request waits on them
+export WHOKNOWS_ANTHROPIC_KEY=...         # optional: a short answer written by AI from the shared quotes (off without it)
 export SLACK_CLIENT_ID=... SLACK_CLIENT_SECRET=... SLACK_SIGNING_SECRET=...   # optional: the Slack app
 export TEAMS_APP_ID=... TEAMS_APP_PASSWORD=... TEAMS_TENANT_ID=...           # optional: the Microsoft Teams app
 python3 -m whoknows.api                   # PORT, default 8400
@@ -444,7 +445,9 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/scenario.py` | The demo team: ten people, their folders, and a real git history |
 | `whoknows/story.py` | The 1 AM story and the rogue story |
 | `whoknows/bench.py` | The benchmark against a group chat and messaging your best guess |
-| `whoknows/repo.py` | WhoKnows on any real git repo: an agent per contributor, built from their own commits |
+| `whoknows/repo.py` | WhoKnows on any real git repo: an agent per contributor, built from their own commits and files |
+| `whoknows/files.py` | Which repo files are read, and the text in them (PDFs and Word files too) |
+| `whoknows/summary.py` | The optional short answer written by AI from what was shared |
 | `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
 | `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |
 | `whoknows/notify.py`, `whoknows/slack.py`, `whoknows/msteams.py` | Emails about requests, the Slack app, and the Microsoft Teams app |
@@ -461,7 +464,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 
 ## Limits
 
-It's early. A team's agents all run in one process on the server, and for now they know only commit messages and CODEOWNERS from the repos they're given, plus what each person writes in their notes. Private repos come only through WhoKnows' GitHub App, which each team installs on its own organization. Routing and search match words, so a question phrased very differently from the commits and notes can miss. Everyone in the demo is made up, and so are their files and keys.
+It's early. A team's agents all run in one process on the server, and for now they know commit messages, CODEOWNERS and the text of files (up to 200 a repo, PDFs and Word files included) from the repos they're given, plus what each person writes in their notes. They don't read pictures, or Slack and Teams messages. Private repos come only through WhoKnows' GitHub App, which each team installs on its own organization. Routing and search match words, so a question phrased very differently from the commits and notes can miss. Everyone in the demo is made up, and so are their files and keys.
 
 ---
 

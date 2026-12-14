@@ -19,7 +19,7 @@ const ALWAYS: QA[] = [
   },
   {
     q: "Does it send my code to an AI model?",
-    a: "No. WhoKnows finds answers with search and rules, not a language model, and quotes your files word for word. If you ask it from Claude, Claude sees the answer it gets back, like with any connector.",
+    a: "Not to find answers: that's search and rules, and quotes are word for word from your commits, files and notes. If the server has short answers on, the question and the quotes you're allowed to see go to Anthropic to write two or three sentences, marked as written by AI. Nothing held back for a yes is sent, and Anthropic doesn't train on it. If you ask from Claude, Claude sees the answer it gets back, like with any connector.",
   },
   { q: "What does it cost?", a: SLACK_LIVE ? "Nothing. It's open source, and the hosted beta is free." : "Nothing. It's open source." },
   {

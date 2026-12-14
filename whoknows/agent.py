@@ -265,7 +265,7 @@ class PersonalAgent:
         topics = set(parts_in(question, self.parts))
         quotable, mentions = {}, []
         for path in self.ws.files():
-            tier = self.policy.tier(path)
+            tier = self.gate.tier(path)  # the gate's, so a file holding a key is never offered (it would stop the reply)
             if tier == NEVER:
                 continue
             if tier == AUTO or self.gate.allowed(path, sender):

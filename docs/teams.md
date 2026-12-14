@@ -8,7 +8,7 @@ channel or group chat:
 | `who knows the upload retry?` | Your agent asks everyone else's. The answer comes to your own chat with the bot. |
 | `connect owner/repo` | Gives the agents a public GitHub repo to know. `disconnect` takes it away. |
 | `notes I own billing and refunds` | Tells your own agent what you own. `notes` shows them, `notes clear` clears them. |
-| `ask first` / `share` | Whether your agent asks you before quoting your commits and notes. |
+| `ask first` / `share` | Whether your agent asks you before quoting your commits, files and notes. |
 | `requests` | What's waiting on your yes. |
 | `busy 2h` / `busy off` | Holds requests for you for a while (up to two weeks), then sends them together. |
 | `quiet 18:00-09:00` / `quiet off` | The same every day, in the time zone Teams says you're in. |

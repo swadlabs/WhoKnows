@@ -260,7 +260,7 @@ class TeamsTests(unittest.TestCase):
         self.ready()
         self.assertIn("It asks you first", self.say("29:maya", "settings"))
         self.send(activity("29:maya", value={"whoknows": "mode", "mode": "share"}, replyToId="act3"))
-        self.assertIn("It quotes your commits and notes on its own", text_of(self.ms.updated[-1]))
+        self.assertIn("It quotes your commits, files and notes on its own", text_of(self.ms.updated[-1]))
         self.send(activity("29:maya", value={"whoknows": "busy", "minutes": 60}, replyToId="act3"))
         self.assertIn("Busy for about 60 more minutes", text_of(self.ms.updated[-1]))
         maya = self.accounts.user_by_identity("msteams", f"{TENANT}:aad-maya")

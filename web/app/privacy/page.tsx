@@ -22,7 +22,7 @@ export default function Privacy() {
         {LEGAL_DRAFT ? "Draft · " : ""}Last updated {LEGAL.updated}
       </p>
       <p className={s.lede}>
-        WhoKnows gives everyone on a team an agent that answers from their own commits and notes. This page says what it keeps, why, who else
+        WhoKnows gives everyone on a team an agent that answers from their own commits, files and notes. This page says what it keeps, why, who else
         handles it, and how to delete it. No ads, no analytics, no selling data, and nothing is used to train AI models.
       </p>
 
@@ -131,17 +131,30 @@ export default function Privacy() {
       <h2>What the agents read</h2>
       <p>
         When someone asks, WhoKnows reads the GitHub repos your team connected: commit messages, which files each commit changed, and the
-        CODEOWNERS file. It reads a private repo only if an organization installed our GitHub App for your team and picked that repo, and then
-        with a read-only key for that one repo that it never stores. It doesn&apos;t read the code itself, or your Slack channels and
-        messages. Only people who signed up get an
-        agent; commits by anyone else are skipped. What it reads is held in memory and in a temporary folder on the server while your team&apos;s
-        agents run, and is read fresh at most every 15 minutes. It is not kept in the database.
+        CODEOWNERS file. From December 21, 2026, it also reads the text of the files those commits changed, including the text in PDFs and
+        Word files. Each file goes to the
+        agent of whoever made most of its changes. It never reads files that look like keys or passwords (like <code>.env</code> or{" "}
+        <code>.pem</code>), and skips pictures, archives and very big files. It reads a private repo only if an organization installed our
+        GitHub App for your team and picked that repo, and then with a read-only key for that one repo that it never stores. It doesn&apos;t
+        read your Slack channels or messages. Only people who signed up get an agent; commits and files by anyone else are skipped. What it
+        reads is held in memory and in a temporary folder on the server while your team&apos;s agents run, and is read fresh at most every 15
+        minutes. It is not kept in the database.
       </p>
 
       <h2>Who sees what</h2>
       <p>
-        Your teammates&apos; agents can see who knows what, and quote your commit messages and notes, as your sharing setting allows. If you choose
+        Your teammates&apos; agents can see who knows what, and quote your commit messages, the files you made most of the changes to, and your
+        notes, as your sharing setting allows. If you choose
         &ldquo;Ask me first&rdquo;, nothing you wrote is shown to anyone until you say yes. Nothing from one team is ever shown to another team.
+      </p>
+
+      <h2>Short answers written by AI</h2>
+      <p>
+        An answer that starts with &ldquo;In short&rdquo; was written by an AI model from the quotes in that answer. To write it, the question and
+        those quotes go to Anthropic. Only quotes your teammates&apos; settings already let you see are sent, never anything waiting on
+        someone&apos;s yes. WhoKnows doesn&apos;t keep the question, the quotes or the short answer. Anthropic&apos;s commercial terms don&apos;t
+        let it train its models on them; it may keep them for a short time under its own policy. Answers asked from AI apps you connect (through
+        MCP) don&apos;t get one.
       </p>
 
       <h2>Who else handles it</h2>
@@ -164,6 +177,9 @@ export default function Privacy() {
         </li>
         <li>
           <strong>Resend</strong> sends the emails about requests.
+        </li>
+        <li>
+          <strong>Anthropic</strong> writes the &ldquo;In short&rdquo; answers, from the question and the quotes in them.
         </li>
       </ul>
       <p>We don&apos;t sell or rent your data, or share it with anyone else, unless the law requires it.</p>

@@ -44,6 +44,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .notify import where_from
+
 OPENID = "https://login.botframework.com/v1/.well-known/openidconfiguration"
 ISSUER = "https://api.botframework.com"
 SCOPE = "https://api.botframework.com/.default"
@@ -114,7 +116,7 @@ def card(body: list, actions: list | None = None) -> dict:
 
 def request_card(req: dict, done: str | None = None) -> dict:
     """A request in someone's chat: the question, the exact words, and the three choices (or what they chose)."""
-    where = "your notes" if req["path"].endswith("mine.md") else "your commit messages"
+    where = where_from(req["path"])
     body = [_rich(_bold(req["asker_name"]), " asked: “", req["question"], "”", wrap=True),
             _rich(f"Their agent would like to share this from {where}:"),
             {"type": "Container", "style": "emphasis", "items": [_rich(req["quote"])]}]
@@ -139,7 +141,7 @@ def settings_card(sharing: dict, notes: str, busy_text: str) -> dict:
     share = sharing["default"] == "share"
     body = [_rich(_bold("Your agent")),
             _rich(_bold("When a teammate's agent wants to quote you")),
-            _rich("It quotes your commits and notes on its own." if share else "It asks you first, here in this chat."),
+            _rich("It quotes your commits, files and notes on its own." if share else "It asks you first, here in this chat."),
             {"type": "ActionSet", "actions": [
                 {"type": "Action.Submit", "title": "Share on its own", "data": {"whoknows": "mode", "mode": "share"},
                  **({"style": "positive"} if share else {})},
@@ -174,8 +176,11 @@ def answer_card(question: str, result: dict, now: float | None = None) -> dict:
         body.append(_rich("Nobody's agent knows of anyone working on that yet."))
     for n, w in enumerate(result["who"], 1):
         body.append(_rich(f"{n}. ", _bold(w["person"]), " ", w["why"]))
+    if result.get("summary"):
+        body += [_rich(_bold("In short")), _rich(result["summary"]),
+                 _rich("Written by AI from the quotes below. Check them before you act on it.", isSubtle=True)]
     for q in result["quotes"]:
-        body += [_rich(_bold(f"What {q['person']} wrote")),
+        body += [_rich(_bold(f"What {q['person']} wrote"), f" · {q.get('from', 'their commit messages')}"),
                  {"type": "Container", "style": "emphasis", "items": [_rich(q["text"])]}]
     for w in result.get("waiting", []):
         busy = ""
@@ -183,6 +188,10 @@ def answer_card(question: str, result: dict, now: float | None = None) -> dict:
             busy = f" They're busy for about {_for_about(w['busy_until'] - (time.time() if now is None else now))}, so it reaches them then."
         body.append(_rich(_bold(f"Waiting on {w['person']}."), " Their agent asks them before quoting them." + busy +
                           " You'll get a message when they answer."))
+    if result.get("notice"):  # once per person (notice.py)
+        n = result["notice"]
+        body += [_rich(_bold(n["title"]), separator=True), _rich(n["text"]),
+                 {"type": "ActionSet", "actions": [{"type": "Action.OpenUrl", "title": "What we read and why", "url": n["link"]}]}]
     return card(body)
 
 
@@ -464,7 +473,7 @@ class MicrosoftTeams:
             if word == "share" or text.lower() in ("ask first", "ask me first"):
                 mode = "share" if word == "share" else "ask"
                 self.accounts.set_sharing(team_id, me["id"], mode)
-                return say("Your agent quotes your commits and notes on its own." if mode == "share" else
+                return say("Your agent quotes your commits, files and notes on its own." if mode == "share" else
                            "Your agent asks you first. Requests come to your chat with WhoKnows, with Always allow, "
                            "Allow once and Deny.")
             if word in ("busy", "quiet"):

@@ -208,6 +208,27 @@ export default function App() {
             {error}
           </p>
         )}
+        {phase === "in" && me?.notice && (
+          <section className={s.notice} aria-label="What's changing">
+            <p className={s.strong}>{me.notice.title}</p>
+            <p className={s.dim}>{me.notice.text}</p>
+            <div className={s.noticeActions}>
+              <a className="link" href={me.notice.link} target="_blank" rel="noreferrer">
+                What we read and why
+              </a>
+              <button
+                type="button"
+                className="pill pill-small"
+                onClick={async () => {
+                  setMe({ ...me, notice: undefined });
+                  await call("POST", "/api/me/notice").catch(() => {}); // shown again next time if this fails
+                }}
+              >
+                Got it
+              </button>
+            </div>
+          </section>
+        )}
         {phase === "loading" && <p className={s.quiet}>Loading…</p>}
         {phase === "out" && <SignIn />}
         {phase === "deleted" && (
@@ -545,9 +566,16 @@ function Result({ answer }: { answer: Answer }) {
           ))}
         </div>
       )}
+      {answer.summary && (
+        <div className={s.card}>
+          <span className={s.kick}>In short</span>
+          <p>{answer.summary}</p>
+          <span className={s.dim}>Written by AI from the quotes below. Check them before you act on it.</span>
+        </div>
+      )}
       {answer.quotes.map((q) => (
         <div key={q.person + q.text} className={s.card}>
-          <span className={s.kick}>What {q.person} wrote</span>
+          <span className={s.kick}>What {q.person} wrote{q.from ? ` · ${q.from}` : ""}</span>
           <p className={s.quote}>&ldquo;{q.text}&rdquo;</p>
         </div>
       ))}
@@ -894,7 +922,7 @@ function SharingTab({ id }: { id: string }) {
   if (!sharing) return error ? <p className={s.error}>{error}</p> : <p className={s.quiet}>Loading…</p>;
 
   const modes: ["share" | "ask", string, string][] = [
-    ["share", "Share on its own", "Your agent quotes your commit messages and notes to teammates without asking. Nobody pings you."],
+    ["share", "Share on its own", "Your agent quotes your commit messages, files and notes to teammates without asking. Nobody pings you."],
     ["ask", "Ask me first", "Teammates still see that you know, but your words wait for your yes. You get a request with Always allow, Allow once and Deny."],
   ];
 
@@ -909,7 +937,7 @@ function SharingTab({ id }: { id: string }) {
       <BusyForm />
       <EmailToggle />
       <fieldset className={s.fieldset}>
-        <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits and notes</legend>
+        <legend className={s.h2Plain}>When a teammate&apos;s agent wants to quote your commits, files and notes</legend>
         {modes.map(([key, title, text]) => (
           <label key={key} className={s.mode} data-on={sharing.default === key || undefined}>
             <input

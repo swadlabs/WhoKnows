@@ -61,7 +61,7 @@ good for a minute, which the page trades at POST /api/session.
 
 Each person can write notes for their own agent, which it's found by and quotes
 like their commits. Each person picks whether their agent quotes their commit
-messages and notes on its own or asks them first. When it asks, the asker gets "waiting" with the teammate's
+messages, files and notes on its own or asks them first. When it asks, the asker gets "waiting" with the teammate's
 name and never the words; the teammate sees exactly what would be shared, with
 three choices in this order: Always allow (this teammate, from now on), Allow
 once (just what they saw), Deny. Only after a yes does the asker see the quote.
@@ -113,6 +113,8 @@ from .mcp import McpServer
 from .msteams import MicrosoftTeams
 from .oauth import OAuthError, OAuthServer, consent_page, signin_page
 from .sources import GitHub, SourceError
+from .notice import FILES_FROM, notice
+from .summary import summarizer_from_env
 
 MAX_BODY = 64 * 1024
 MAX_QUESTION = 500
@@ -204,7 +206,7 @@ class App:
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
                  app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
-                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None):
+                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None, summarize=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -215,6 +217,7 @@ class App:
         self.allow = allow or set()
         self.web = web
         self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
+        self.summarize = summarize  # summary.py: a few plain words from the shared quotes; off without its key
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
         self.app_url = app_url or None  # the web app's page, for links sent from Slack
@@ -335,8 +338,13 @@ class App:
             return _error(401, "Sign in first.")
 
         if path == "/api/me" and method == "GET":
+            told = self.accounts.saw_notice(me["id"], notice()["id"])
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
-                               "waiting_on_you": self.accounts.waiting_on(me["id"])})
+                               "waiting_on_you": self.accounts.waiting_on(me["id"]),
+                               **({} if told else {"notice": notice()})})
+        if path == "/api/me/notice" and method == "POST":  # "Got it" on the web app's banner
+            self.accounts.mark_notice(me["id"], notice()["id"])
+            return _json(200, {"seen": True})
         if path == "/api/me" and method == "DELETE":
             if str(data.get("confirm", "")).strip().lower() != "delete my account":
                 return _error(400, 'Type "delete my account" to confirm.')
@@ -715,9 +723,10 @@ class App:
         except AskError as e:
             return _error(e.status, str(e))
 
-    def ask_for(self, team_id: str, user_id: str, question: str) -> dict:
+    def ask_for(self, team_id: str, user_id: str, question: str, summary: bool = True) -> dict:
         """One member's agent asks everyone else's: the answer, with anything held back turned into requests.
-        The web app and Slack both come through here."""
+        The web app, Slack, Teams and MCP all come through here. With a summarizer, the answer also gets a few
+        plain words written from the quotes its owners shared (never from what's held back)."""
         question = " ".join(question.split())
         if not question:
             raise AskError(400, "Ask something.")
@@ -740,6 +749,14 @@ class App:
             if new:
                 self._tell(held["owner"], rid)
         result["waiting"] = waiting
+        # Anyone not yet told about a change hears it here, once, in whatever app they asked from.
+        if not self.accounts.saw_notice(user_id, notice()["id"]):
+            result["notice"] = notice()
+            self.accounts.mark_notice(user_id, notice()["id"])
+        if summary and self.summarize and result["quotes"]:
+            text = self.summarize(question, result["quotes"])
+            if text:
+                result["summary"] = text
         return result
 
     def _source(self, team_id: str, connection: dict):
@@ -792,7 +809,8 @@ class App:
                 logins, emails = self.accounts.handles(m["id"])
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
             sources = [self._source(team_id, c) for c in self.accounts.connections(team_id)]
-            team = MemberTeam(members, sources)
+            # Files are read only once everyone has had a week's notice (notice.py). REBUILD_AFTER picks it up.
+            team = MemberTeam(members, sources, files=self.now() >= FILES_FROM)
             if built:
                 built[2].close()
             self._built[team_id] = (version, self.now(), team)
@@ -874,7 +892,8 @@ def main() -> int:
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
     mailer = mailer_from_env()
     app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
-              app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ))
+              app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ),
+              summarize=summarizer_from_env())
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "

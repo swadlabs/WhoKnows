@@ -1,2 +1,3 @@
-# The API server (Dockerfile.api). The engine is standard library only; this seals stored tokens (whoknows/seal.py).
+# The API server (Dockerfile.api). The engine is standard library only; cryptography seals stored tokens (whoknows/seal.py).
 cryptography==50.0.1
+pypdf==7.4.0  # reads the text in PDFs in connected repos (whoknows/files.py); without it PDFs are skipped
