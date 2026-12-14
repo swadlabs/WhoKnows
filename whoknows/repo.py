@@ -1,10 +1,12 @@
 """WhoKnows on a real git repository.
 
 Every recent contributor gets an agent that knows only their own commits, plus
-any CODEOWNERS lines that name them. Ask who knows something and every agent
-checks its own person's history; the ones who know answer with one line of
-why. The agents of the people who know then quote their own commit messages
-about it, naming the commit. Nobody is notified.
+any CODEOWNERS lines that name them, plus the text of the files they changed
+most (each file goes to one person: whoever made most of its changes). Ask who
+knows something and every agent checks its own person's history and files; the
+ones who know answer with one line of why. The agents of the people who know
+then quote their own commit messages or the passage of their file that answers
+it, naming where it came from. Nobody is notified.
 
     python3 -m whoknows.repo PATH "who knows the session cookies?"
     python3 -m whoknows.repo PATH                  # type questions; an empty line quits
@@ -43,7 +45,7 @@ right wrong break broke broken thing write wrote written why who what know knows
 """.split())
 GENERIC = _GENERIC | {search.stem(w) for w in _GENERIC}
 SKIP = re.compile(r"(?i)(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|cargo\.lock|go\.sum)$"
-                  r"|\.(png|jpe?g|gif|svg|ico|webp|pdf|zip|gz|woff2?|ttf|min\.js|map|lock)$")
+                  r"|\.(png|jpe?g|gif|svg|ico|webp|zip|gz|woff2?|ttf|min\.js|map|lock)$")
 BOT = re.compile(r"(?i)\[bot\]|dependabot|github-actions|pre-commit-ci|renovate|^noreply@github\.com$")
 CODEOWNERS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
 TRAILER = re.compile(r"(?im)^\s*(co-authored-by|signed-off-by|reviewed-by|acked-by|reported-by|tested-by):.*$")
@@ -55,6 +57,7 @@ class RepoClaim(Claim):
     """A claim from one commit, with the words it is about: the file's path and what the commit said."""
     terms: frozenset = frozenset()
     bare: str = ""  # the same line without the commit's own words, for someone who may not read them yet
+    from_file: bool = False  # found by the words in a file they made most of the changes to, not by a commit
 
 
 def path_words(path: str) -> set[str]:
@@ -195,12 +198,33 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None) 
                     cards[who].claims.append(RepoClaim(f, "owner", f"is a code owner of {f} (CODEOWNERS: {pattern})",
                                                        now, part_terms[f]))
 
+    # Each file the history touches is read once (newest history first, within files.py's limits) and goes to
+    # whoever made most of its changes; ties go to whoever changed it last. Its words become one more way to
+    # find that person, and its text goes in their agent's workspace, to quote from under their own rules.
+    latest = {}
+    for c in commits:
+        for f in c["files"]:
+            pair = (key_of[c["email"]], f)
+            latest[pair] = max(latest.get(pair, 0), c["at"])
+    touched_at = {f: max(t for (_, g), t in latest.items() if g == f) for f in files}
+    read = source.files(sorted(files, key=lambda f: -touched_at[f])) if hasattr(source, "files") else {}
+    texts = {pid[k]: {} for k in order}
+    for f, text in read.items():
+        best = max((k for k in order if times[(k, f)]), key=lambda k: (times[(k, f)], latest[(k, f)]), default=None)
+        if best is None:
+            continue
+        texts[pid[best]][f] = text
+        words = frozenset(search.terms(text) - GENERIC - common)
+        why = f"made most of the changes to {f}"
+        cards[pid[best]].claims.append(RepoClaim(f, "touched", why, latest[(best, f)], part_terms[f] | words, bare=why,
+                                                 from_file=True))
+
     people = [{"id": pid[k], "name": names[k], "role": f"{counts[k]} commits", "sleep": [],
-               "policy": {"auto": ["notes/*"]}, "emails": sorted(emails[k])} for k in order]
+               "policy": {"auto": ["notes/*", "files/*"]}, "emails": sorted(emails[k])} for k in order]
     notes = {pid[k]: [c for c in commits if key_of[c["email"]] == k] for k in order}
     return {"repo": source.name, "people": people, "parts": parts, "part_terms": part_terms, "common": common,
             "cards": cards,
-            "notes": notes, "commits": len(commits), "days": days}
+            "notes": notes, "texts": texts, "commits": len(commits), "days": days}
 
 
 # ----------------------------------------------------------------- agents
@@ -232,13 +256,15 @@ class RepoAgent(PersonalAgent):
         for claim in self.card.claims:
             score = len(want & claim.terms)
             if score >= need:
-                # Among equally good claims, prefer the file whose own name matches (sessions.py over CHANGES.rst).
-                key = (score, len(want & paths.get(claim.part, frozenset())), RANK[claim.level], claim.when)
+                # Among equally good claims, prefer the file whose own name matches (sessions.py over CHANGES.rst),
+                # then a commit, which says what they did, over a file they made most of the changes to.
+                key = (score, len(want & paths.get(claim.part, frozenset())), not getattr(claim, "from_file", False),
+                       RANK[claim.level], claim.when)
                 if best is None or key > best[0]:
                     best = (key, claim)
         if not best:
             return {"answer": "no"}
-        (score, _, _, when), claim = best
+        (score, _, _, _, when), claim = best
         why = claim.why if self.open_to(sender) else (getattr(claim, "bare", "") or claim.why)
         return {"answer": claim.level, "part": claim.part, "why": why, "match": score, "when": when}
 
@@ -257,6 +283,22 @@ def _notes_text(commits: list) -> str:
     return "\n\n".join(blocks) + "\n"
 
 
+FILES = "files/"  # where a person's repo files sit in their agent's workspace
+
+
+def write_files(ws, texts: dict) -> None:
+    """Put a person's repo files in their agent's workspace, under files/, as the repo has them."""
+    for path, text in texts.items():
+        ws.write(FILES + path, text if text.endswith("\n") else text + "\n")
+
+
+def source_of(path: str) -> str:
+    """Where a quote came from, in words: the repo file it's from, or the person's commit messages or notes."""
+    if path.startswith(FILES):
+        return path[len(FILES):]
+    return {"notes/commits.md": "their commit messages", "notes/mine.md": "their notes"}.get(path, path)
+
+
 class RepoTeam:
     """A network of agents for one repo, plus an asker who isn't on the team."""
 
@@ -272,6 +314,7 @@ class RepoTeam:
             ws_root = root / person["id"]
             (ws_root / "notes").mkdir(parents=True, exist_ok=True)
             (ws_root / "notes" / "commits.md").write_text(_notes_text(self.info["notes"][person["id"]]), encoding="utf-8")
+            write_files(Workspace(ws_root), self.info["texts"][person["id"]])
             self.net.add(RepoAgent(person, Workspace(ws_root), Policy.from_dict(person["policy"]),
                                    self.info["cards"][person["id"]], team, None))
         you = {"id": "you", "name": "You", "role": "asking", "sleep": []}
@@ -307,7 +350,8 @@ def ask_from(net, asker, question: str, show: int = 5, quote_from: int = 3) -> d
         "asked": asked,
         "know": len(hits),
         "who": [{"person": net.name(pid), "level": r["answer"], "why": r["why"]} for pid, r in hits[:show]],
-        "quotes": [{"person": net.name(pid), "text": " ".join(q["text"].split())} for pid, q in quotes][:quote_from],
+        "quotes": [{"person": net.name(pid), "text": " ".join(q["text"].split()), "from": source_of(q["path"])}
+                   for pid, q in quotes][:quote_from],
         "notified": len(notified),
         "blocked": sum(1 for s in steps if s["type"] == "blocked"),
         "messages": sum(1 for s in steps if s["type"] == "msg" and not s["kind"].startswith("reply:")),
@@ -323,8 +367,9 @@ def render(result: dict) -> str:
     for n, w in enumerate(result["who"], 1):
         lines.append(f"  {n}. {w['person']} {w['why']}")
     if result["quotes"]:
-        lines.append("  What they wrote, quoted from their own commit messages:")
-        lines += [f"  - {q['person']}: \"{q['text'][:300]}{'...' if len(q['text']) > 300 else ''}\"" for q in result["quotes"]]
+        lines.append("  What they wrote, quoted from their own commit messages and files:")
+        lines += [f"  - {q['person']} ({q['from']}): \"{q['text'][:300]}{'...' if len(q['text']) > 300 else ''}\""
+                  for q in result["quotes"]]
     return "\n".join(lines)
 
 

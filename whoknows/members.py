@@ -35,20 +35,22 @@ from pathlib import Path
 
 from . import search
 from .cards import Card
+from .gate import looks_secret
 from .network import Network
 from .policy import ASK, Policy
-from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team
+from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team, write_files
 from .workspace import Workspace
 
 
 SHARE = "share"
 NOTES = "notes/*"
+FILES = "files/*"  # the repo files a member made most of the changes to
 MINE = "notes/mine.md"  # what the member wrote for their own agent
 
 
 def _rules_for(rule: dict) -> dict:
-    """A member's sharing choice as the engine's file rules: their notes are shared, or asked about first."""
-    return {"ask": [NOTES]} if rule.get("*") == ASK else {"auto": [NOTES]}
+    """A member's sharing choice as the engine's file rules: their notes and files are shared, or asked about first."""
+    return {"ask": [NOTES, FILES]} if rule.get("*") == ASK else {"auto": [NOTES, FILES]}
 
 
 def owner_of(person: dict, members: list[dict]) -> dict | None:
@@ -70,6 +72,7 @@ class MemberTeam:
         several = len(infos) > 1  # then a part is named with its repo, so two repos' README.md stay apart
         cards = {m["id"]: Card(m["id"]) for m in members}
         notes = {m["id"]: [] for m in members}
+        texts = {m["id"]: {} for m in members}
         parts, part_terms, common = [], {}, set()
         for info in infos:
             repo = info["repo"]
@@ -88,6 +91,7 @@ class MemberTeam:
                 cards[member["id"]].claims += [dataclasses.replace(c, part=named(c.part))
                                                for c in info["cards"][person["id"]].claims]
                 notes[member["id"]] += info["notes"][person["id"]]
+                texts[member["id"]].update({named(f): t for f, t in info["texts"][person["id"]].items()})
         self.sources = [info["repo"] for info in infos]
         self.commits = {m["id"]: len(notes[m["id"]]) for m in members}
 
@@ -104,6 +108,7 @@ class MemberTeam:
             (ws_root / "notes").mkdir(parents=True, exist_ok=True)
             (ws_root / "notes" / "commits.md").write_text(
                 _notes_text(notes[person["id"]]), encoding="utf-8")
+            write_files(Workspace(ws_root), texts[person["id"]])
             self.net.add(RepoAgent(person, Workspace(ws_root), Policy.from_dict(person["policy"]),
                                    cards[person["id"]], team, None))
         self.net.start(0)
@@ -152,7 +157,8 @@ class MemberTeam:
         for pid in people:
             owner = self.net.agents[pid]
             files = {p: owner.ws.read(p) for p in owner.ws.files()
-                     if owner.policy.tier(p) == ASK and not owner.gate.allowed(p, asker)}
+                     if owner.gate.tier(p) == ASK and not owner.gate.allowed(p, asker)}
+            files = {p: text for p, text in files.items() if not looks_secret(text)}  # a key never waits for a yes
             if not files:
                 continue
             words = owner.search_words(question)

@@ -145,8 +145,13 @@ def _paragraphs(text: str) -> list[list[int]]:
     return paragraphs
 
 
-def _trim(lines: list[str], para: list[int], weights: dict[str, float], max_lines: int) -> str:
-    while len(para) > 1 and lines[para[0]].lstrip().startswith("#"):
+def _prose(path: str) -> bool:
+    """Whether a # line in this file is a heading. In code it's a comment, and often the answer."""
+    return path.endswith((".md", ".markdown", ".txt"))
+
+
+def _trim(lines: list[str], para: list[int], weights: dict[str, float], max_lines: int, prose: bool = True) -> str:
+    while prose and len(para) > 1 and lines[para[0]].lstrip().startswith("#"):
         para = para[1:]  # a heading isn't an answer
     if len(para) > max_lines:
         scores = [sum(weights.get(t, 0) for t in terms(lines[i])) for i in para]
@@ -173,8 +178,9 @@ def answers(question: str, files: dict[str, str], need: int, max_lines: int = 3)
     docs = []  # (path, lines, paragraph, its terms)
     for path, text in files.items():
         lines = text.split("\n")
+        prose = _prose(path)
         for para in _paragraphs(text):
-            if all(lines[i].lstrip().startswith("#") for i in para):
+            if prose and all(lines[i].lstrip().startswith("#") for i in para):
                 continue  # a heading on its own isn't an answer, and BM25 would favor it for being short
             words = [t for i in para for t in re.findall(r"[a-z0-9]+", lines[i].lower())]
             docs.append((path, lines, para, [stem(w) for w in words if (len(w) >= 3 or w.isdigit()) and w not in STOP]))
@@ -208,6 +214,6 @@ def answers(question: str, files: dict[str, str], need: int, max_lines: int = 3)
         score = round(bm25 + SEMANTIC_WEIGHT * max(meaning[k], 0.0), 4)
         if path not in best or score > best[path][0]:
             best[path] = (score, lines, para)
-    found = [{"path": path, "text": _trim(lines, para, weights, max_lines), "score": score}
+    found = [{"path": path, "text": _trim(lines, para, weights, max_lines, _prose(path)), "score": score}
              for path, (score, lines, para) in best.items()]
     return sorted(found, key=lambda a: -a["score"])
