@@ -40,7 +40,7 @@ function Command({ lines }: { lines: string[] }) {
   );
 }
 
-/** Get WhoKnows (plan 9.3): in Slack, on your own server, or in your terminal. Each column says only what works today. */
+/** Get started: on the web, in Slack, in Claude, or on your own machine. Each card says only what works today. */
 export default function GetIt() {
   const root = useRef<HTMLElement>(null);
 
@@ -61,10 +61,10 @@ export default function GetIt() {
     <section id="get" ref={root} className={s.section} data-tone="light" aria-labelledby="get-title">
       <div className={s.inner}>
         <div className="section-head">
-          <h2 id="get-title" className="section-title" data-reveal="">
-            Get
-            <span className="push">WhoKnows.</span>
+          <h2 id="get-title" className="section-title">
+            Get started
           </h2>
+          <p className="section-lede">Free during the beta. Open source if you&apos;d rather run it yourself.</p>
         </div>
 
         <div className={s.ways} data-four={APP_LIVE || undefined}>
@@ -100,19 +100,20 @@ export default function GetIt() {
             )}
           </div>
 
+          {APP_LIVE && (
+            <div className={s.way}>
+              <p className={s.kick}>In Claude</p>
+              <p className={s.wayLine}>Add WhoKnows as a custom connector with this address, then ask in plain words. Disconnect it anytime under Your account.</p>
+              <Command lines={[`${API}/mcp`]} />
+            </div>
+          )}
           <div className={s.way}>
-            <p className={s.kick}>On your server</p>
-            <p className={s.wayLine}>One container on your own server. Your code and questions stay there.</p>
+            <p className={s.kick}>On your own machine</p>
+            <p className={s.wayLine}>
+              One container on your own server, so your code and questions stay there. Or point it at any git checkout and ask offline.
+            </p>
             {/* Pull only: running it needs a secret and a volume, which the guide walks through. */}
             {RELEASED && <Command lines={["docker pull ghcr.io/swadlabs/whoknows"]} />}
-            <a className="link" href={SELF_HOST} target="_blank" rel="noreferrer">
-              Self-hosting guide
-            </a>
-          </div>
-
-          <div className={s.way}>
-            <p className={s.kick}>In your terminal</p>
-            <p className={s.wayLine}>Point it at any git checkout and ask who knows. It runs offline and pings nobody.</p>
             {RELEASED ? (
               <Command lines={["pipx install whoknows", 'whoknows repo ./your-repo "who knows the payments code?"']} />
             ) : (
@@ -120,6 +121,9 @@ export default function GetIt() {
                 lines={["git clone https://github.com/swadlabs/WhoKnows", "cd WhoKnows", 'python3 -m whoknows.repo ../your-repo "who knows the payments code?"']}
               />
             )}
+            <a className="link" href={SELF_HOST} target="_blank" rel="noreferrer">
+              Self-hosting guide
+            </a>
           </div>
         </div>
 

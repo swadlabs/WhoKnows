@@ -10,11 +10,9 @@ import type { EngineState } from "@/lib/engine";
 import type { Scenario } from "@/lib/types";
 import Phone from "./Phone";
 import Network from "./Network";
-import FieldWindow from "./FieldWindow";
 import Paused from "./Paused";
 import SourceSheet, { type Source } from "./SourceSheet";
 import EndCard from "./EndCard";
-import type { FieldHandle } from "@/lib/field";
 import { useGSAP } from "@gsap/react";
 import s from "./Mission.module.css";
 
@@ -149,12 +147,11 @@ export default function Mission({
   const morning = night.t >= 900; // 3:00 PM: Omar's back from the client, and the stage turns light
   const root = useRef<HTMLElement>(null);
 
-  // The giant line behind the stage slides with the scroll, like the reference's release section.
+  // The stage content rises into place once, as the section comes in.
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.fromTo("[data-marquee]", { xPercent: 0 }, { xPercent: -33.333, ease: "none", scrollTrigger: { trigger: root.current, start: "top bottom", end: "bottom top", scrub: 0.8 } });
         // Late in seam A the stage content rises 24px and fades in, once. The plan said at 90%; at 40% of the
         // screen it arrives while the disc is still closing, so the rising night is never an empty half-screen.
         const inner = root.current?.querySelector<HTMLElement>("[data-stage-in]");
@@ -172,20 +169,8 @@ export default function Mission({
     { scope: root },
   );
 
-  // The working day: the section stays in paper tokens over a field washed toward the paper. When the clock
-  // reaches 3:00 PM (Omar's back), the wash lifts and the field's colour comes up behind the stage
-  // (1.2 s, expo.inOut), so the turn of the story still reads without a night to break.
-  const field = useRef<FieldHandle | null>(null);
+  // The working day: the section stays in paper tokens, on the page's own ground.
   const phase = "morning";
-  useEffect(() => {
-    const h = field.current;
-    if (!h) return;
-    const to = morning ? 0.45 : 0.84;
-    if (reduced()) return void h.set({ paper: to });
-    const v = { p: h.mood.paper ?? 0.84 };
-    const tw = gsap.to(v, { p: to, duration: 1.2, delay: morning ? 1.0 : 0, ease: "expo.inOut", onUpdate: () => h.set({ paper: v.p }) });
-    return () => void tw.kill();
-  }, [morning]);
 
   // On phones, follow the visitor's seat.
   useEffect(() => {
@@ -274,28 +259,11 @@ export default function Mission({
 
   return (
     <section id="mission" ref={root} className={s.mission} data-phase={phase} data-day={morning ? "free" : "busy"} data-tone="light" aria-labelledby="mission-title">
-      <FieldWindow
-        mood="day"
-        seed={2.3}
-        className={s.field}
-        onHandle={(h) => {
-          field.current = h;
-          if (h && morning) h.set({ paper: 0.45 });
-        }}
-      />
-      <div className={s.marquee} aria-hidden="true">
-        <div data-marquee="">
-          {Array.from({ length: 3 }, (_, i) => (
-            <span key={i}>Fix checkout before 5 PM&nbsp;&nbsp;</span>
-          ))}
-        </div>
-      </div>
       <div className={s.inner} data-stage-in="">
       <div className={s.head}>
         <div>
           <h2 id="mission-title" className={s.title}>
-            Fix checkout
-            <span className={s.push}>before 5 PM</span>
+            Fix checkout before 5 PM
           </h2>
           <p className={s.lede}>
             It&apos;s 9:07 AM. You&apos;re Nina, the checkout demo is at 5, and the payments code needs a fix. Find who wrote it and get the fix in
