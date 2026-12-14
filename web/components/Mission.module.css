@@ -33,7 +33,7 @@
   }
 }
 .mission[data-phase="morning"] {
-  --ground: #f4f3ef;
+  --ground: var(--page);
   --surface: rgb(255 255 255 / 0.86);
   --surface-2: #ecebe6;
   --surface-3: #dedcd5;
@@ -46,55 +46,12 @@
   --paper-ink: #f4f3ef;
   --paper-dim: #a9a8a2;
   --pop-ink: #b52b08;
-  background: #f4f3ef;
-}
-.field {
-  z-index: -1;
-}
-/* Without WebGL, the stand-in is the hero's CSS bands under the paper: mostly paper while people are busy,
-   and the colour comes up when Omar's back at 3:00 PM, like the field does. */
-.mission .field:global(:not(html.field-live *)) {
-  background:
-    linear-gradient(rgb(244 243 239 / var(--wash)), rgb(244 243 239 / var(--wash))),
-    radial-gradient(60% 80% at 85% 20%, var(--g-red) 0%, transparent 60%),
-    linear-gradient(118deg, var(--g-blue) 0%, var(--g-green) 22%, var(--g-yellow) 42%, var(--g-orange) 60%, var(--g-red) 76%, var(--g-yellow) 100%);
-  --wash: 0.84;
-  transition: --wash 1.2s var(--ease-move) 1s;
-}
-.mission[data-day="free"] .field:global(:not(html.field-live *)) {
-  --wash: 0.45;
-}
-/* With the field live, the section's own ground steps aside so the canvas behind the page shows. */
-:global(html.field-live) .mission,
-:global(html.field-live) .mission[data-phase="morning"] {
-  background: transparent;
-}
-.marquee {
-  position: absolute;
-  top: 120px;
-  left: 0;
-  z-index: -1;
-  white-space: nowrap;
-  pointer-events: none;
-  font-family: var(--font-ui);
-  font-weight: 700;
-  font-size: clamp(8rem, 22vw, 22rem);
-  line-height: 1;
-  letter-spacing: -0.06em;
-  color: var(--surface);
-  opacity: 0.9;
-}
-.mission[data-phase="morning"] .marquee {
-  color: rgb(255 255 255 / 0.28);
-}
-.marquee > div {
-  display: inline-block;
-  will-change: transform;
+  background: var(--page);
 }
 .inner {
   max-width: 1320px;
   margin: 0 auto;
-  padding: 128px var(--gutter) 96px;
+  padding: 80px var(--gutter) 88px;
 }
 
 .head {
@@ -105,16 +62,11 @@
   margin-bottom: 48px;
 }
 .title {
-  font-family: var(--font-display);
-  font-size: clamp(3.25rem, 8vw, 7.5rem);
-  line-height: 0.9;
-  letter-spacing: 0.005em;
-  text-transform: uppercase;
-  font-weight: 400;
-}
-.push {
-  display: block;
-  padding-left: clamp(0px, 12vw, 200px);
+  font-family: var(--font-ui);
+  font-size: clamp(2rem, 3.2vw, 2.5rem);
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-weight: 600;
 }
 .lede {
   margin-top: 20px;
