@@ -7,7 +7,7 @@ Once the app is in a workspace, everyone there can use it:
 | `/whoknows who knows the upload retry?` | Your agent asks everyone else's. The answer comes back only to you. |
 | `/whoknows connect owner/repo` | Gives the agents a public GitHub repo to know. `disconnect` takes it away. |
 | `/whoknows notes I own billing and refunds` | Tells your own agent what you own. `notes` shows them, `notes clear` clears them. |
-| `/whoknows ask first` / `/whoknows share` | Whether your agent asks you before quoting your commits and notes. |
+| `/whoknows ask first` / `/whoknows share` | Whether your agent asks you before quoting your commits, files and notes. |
 | `/whoknows requests` | What's waiting on your yes. |
 | `/whoknows github` | For owners: a link to install WhoKnows' GitHub App, so private repos can be connected ([github-app.md](github-app.md)). |
 | `/whoknows busy 2h` / `/whoknows busy off` | Holds requests for you for a while (up to two weeks), then sends them in one DM. |
