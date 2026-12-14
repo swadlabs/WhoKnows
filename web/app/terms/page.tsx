@@ -62,7 +62,8 @@ export default function Terms() {
 
       <h2>No promises</h2>
       <p>
-        WhoKnows is a young, free service, given as it is. Its answers come from commit history and notes, so they can be wrong, old or missing.
+        WhoKnows is a young, free service, given as it is. Its answers come from commit history, repo files and notes, and its short answers are
+        written by AI, so they can be wrong, old or missing.
         Check before relying on them for anything important. We don&apos;t promise it&apos;ll always be up, or that it fits any purpose.
       </p>
 
