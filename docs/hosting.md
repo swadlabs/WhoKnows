@@ -53,6 +53,7 @@ Back in the Railway service's **Variables**:
 | `WHOKNOWS_WEB_ORIGIN` | optional: the web app's address, like `https://app.example.com`, if it's on another site (see below) |
 | `RESEND_API_KEY` | optional: emails people when a request waits on them (see below). Without it the emails go to the log |
 | `WHOKNOWS_ANTHROPIC_KEY` | optional: an Anthropic API key, for a short answer written by AI from the quotes each answer shares (never from what's held back). Off without it. Turning it on sends those quotes to Anthropic, which the privacy page says |
+| `WHOKNOWS_PRIVACY_URL` | optional: your privacy page, linked from the one-time notice about what's changing (whoknows/notice.py). Defaults to WhoKnows' own |
 | `WHOKNOWS_ANTHROPIC_MODEL` | optional: which model writes them (default `claude-haiku-5-5`) |
 | `WHOKNOWS_MAIL_FROM` | optional: who the emails are from, like `WhoKnows <whoknows@yourdomain.com>` |
 | `WHOKNOWS_APP_URL` | optional: the app's page, like `https://swadlabs.github.io/WhoKnows/next/app/`, so `/whoknows link` in Slack can send people there |

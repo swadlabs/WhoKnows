@@ -208,6 +208,27 @@ export default function App() {
             {error}
           </p>
         )}
+        {phase === "in" && me?.notice && (
+          <section className={s.notice} aria-label="What's changing">
+            <p className={s.strong}>{me.notice.title}</p>
+            <p className={s.dim}>{me.notice.text}</p>
+            <div className={s.noticeActions}>
+              <a className="link" href={me.notice.link} target="_blank" rel="noreferrer">
+                What we read and why
+              </a>
+              <button
+                type="button"
+                className="pill pill-small"
+                onClick={async () => {
+                  setMe({ ...me, notice: undefined });
+                  await call("POST", "/api/me/notice").catch(() => {}); // shown again next time if this fails
+                }}
+              >
+                Got it
+              </button>
+            </div>
+          </section>
+        )}
         {phase === "loading" && <p className={s.quiet}>Loading…</p>}
         {phase === "out" && <SignIn />}
         {phase === "deleted" && (

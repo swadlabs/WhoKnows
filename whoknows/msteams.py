@@ -188,6 +188,10 @@ def answer_card(question: str, result: dict, now: float | None = None) -> dict:
             busy = f" They're busy for about {_for_about(w['busy_until'] - (time.time() if now is None else now))}, so it reaches them then."
         body.append(_rich(_bold(f"Waiting on {w['person']}."), " Their agent asks them before quoting them." + busy +
                           " You'll get a message when they answer."))
+    if result.get("notice"):  # once per person (notice.py)
+        n = result["notice"]
+        body += [_rich(_bold(n["title"]), separator=True), _rich(n["text"]),
+                 {"type": "ActionSet", "actions": [{"type": "Action.OpenUrl", "title": "What we read and why", "url": n["link"]}]}]
     return card(body)
 
 

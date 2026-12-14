@@ -177,6 +177,9 @@ class McpServer:
             busy = (f" They're busy until {time.strftime('%H:%M UTC', time.gmtime(w['busy_until']))}."
                     if w.get("busy_until") else "")
             lines.append(f"Waiting on {w['person']}: their agent asks them before quoting them.{busy}")
+        if result.get("notice"):  # once per person (notice.py); pass it on to the user
+            n = result["notice"]
+            lines.append(f"Notice from WhoKnows for the user: {n['title']}. {n['text']} Details: {n['link']}")
         data = {"team": team["name"], "asked": result["asked"], "know": result["know"],
                 "who": [{"person": w["person"], "why": w["why"]} for w in result["who"]],
                 "quotes": [{"person": q["person"], "text": q["text"], "from": q.get("from", "")} for q in result["quotes"]],

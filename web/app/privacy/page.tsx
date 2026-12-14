@@ -130,8 +130,9 @@ export default function Privacy() {
 
       <h2>What the agents read</h2>
       <p>
-        When someone asks, WhoKnows reads the GitHub repos your team connected: commit messages, which files each commit changed, the
-        CODEOWNERS file, and the text of the files those commits changed, including the text in PDFs and Word files. Each file goes to the
+        When someone asks, WhoKnows reads the GitHub repos your team connected: commit messages, which files each commit changed, and the
+        CODEOWNERS file. From December 21, 2026, it also reads the text of the files those commits changed, including the text in PDFs and
+        Word files. Each file goes to the
         agent of whoever made most of its changes. It never reads files that look like keys or passwords (like <code>.env</code> or{" "}
         <code>.pem</code>), and skips pictures, archives and very big files. It reads a private repo only if an organization installed our
         GitHub App for your team and picked that repo, and then with a read-only key for that one repo that it never stores. It doesn&apos;t
