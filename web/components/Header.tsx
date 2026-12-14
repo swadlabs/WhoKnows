@@ -31,6 +31,15 @@ const OUT = [
 export default function Header() {
   const [open, setOpen] = useState(false);
   const [tone, setTone] = useState<"light" | "dark">("light");
+  // Past the hero, the header gets a ground of its own on phones (CSS), so text stops scrolling through the logo.
+  const [solid, setSolid] = useState(false);
+  useEffect(() => {
+    const hero = document.getElementById("top");
+    if (!hero) return;
+    const io = new IntersectionObserver(([e]) => setSolid(!e.isIntersecting), { rootMargin: "-72px 0px 0px 0px" });
+    io.observe(hero);
+    return () => io.disconnect();
+  }, []);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const tl = useRef<gsap.core.Timeline | null>(null);
@@ -74,9 +83,13 @@ export default function Header() {
     const hit = new Set<HTMLElement>();
     let current = "";
     const apply = () => {
-      // The innermost [data-tone] on the line wins, like closest() from the element under it.
-      const inner = [...hit].find((el) => ![...hit].some((o) => o !== el && el.contains(o)));
-      const next = inner?.dataset.tone === "dark" ? "dark" : "light";
+      // The last [data-tone] on the line in document order wins: a nested one comes after its parent, and a
+      // section that slides over the one before it (Break it over the numbers' frame) comes after it too.
+      const top = [...hit].reduce<HTMLElement | null>(
+        (a, el) => (!a || a.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? el : a),
+        null,
+      );
+      const next = top?.dataset.tone === "dark" ? "dark" : "light";
       if (next === current) return;
       current = next;
       setTone(next);
@@ -153,7 +166,7 @@ export default function Header() {
       <a href="#mission" className="skip">
         Skip to the demo
       </a>
-      <header className={s.header} data-ink={open ? "dark" : tone}>
+      <header className={s.header} data-ink={open ? "dark" : tone} data-solid={(solid && !open) || undefined}>
         <a href="#top" className={s.mark} aria-label="WhoKnows, back to the top">
           whoknows<span>.</span>
         </a>
