@@ -377,6 +377,20 @@ html.field-live .field-window {
 .link-bare {
   background: none;
 }
+/* Touch screens: small text links and buttons get a finger-sized target (44px tall) without changing how they look. */
+@media (pointer: coarse) {
+  .link::before {
+    content: "";
+    position: absolute;
+    left: -4px;
+    right: -4px;
+    top: min(0px, calc(50% - 22px));
+    bottom: min(0px, calc(50% - 22px));
+  }
+  .pill-small {
+    min-height: 44px;
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .link:hover {
     background-size: 0 1px;

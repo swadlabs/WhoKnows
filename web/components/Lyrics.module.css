@@ -139,6 +139,10 @@
 }
 .line {
   transform-origin: left center;
+}
+/* Each line is its own layer only while the section is on screen: 35 layers kept for the whole visit made
+   every scroll frame on a phone pay to manage them, wherever you were on the page. */
+.lyrics[data-near] .line {
   will-change: transform, opacity, filter;
 }
 .lineBtn {
@@ -199,7 +203,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .line {
+  .lyrics[data-near] .line {
     will-change: auto;
   }
 }
