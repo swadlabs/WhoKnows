@@ -323,7 +323,7 @@ class App:
         data = {}
         if body:
             try:
-                data = json.loads(body)
+                data = read_json(body)
             except ValueError:
                 return _error(400, "That isn't JSON.")
             if not isinstance(data, dict):
@@ -404,9 +404,13 @@ class App:
         if path == "/api/me/busy" and method == "POST":
             # {"quiet": {"from", "to", "tz"} | null} and/or {"minutes": n} (0 for free now); what's left out stays
             quiet = data["quiet"] if "quiet" in data else "keep"
+            if "quiet" in data and quiet is not None and not isinstance(quiet, dict):
+                return _error(400, "Quiet hours go like 18:00 to 09:00.")
             until = "keep"
             if "minutes" in data:
-                minutes = int(data.get("minutes") or 0)
+                minutes = data["minutes"] or 0
+                if not isinstance(minutes, (int, float)) or not 0 <= minutes <= 60 * 24 * 14:
+                    return _error(400, "Busy can last up to two weeks.")
                 until = self.now() + minutes * 60 if minutes > 0 else None
             busy = self.accounts.set_busy(me["id"], quiet=quiet, busy_until=until, now=self.now())
             return _json(200, {**busy, "until": self.accounts.busy_until(me["id"], self.now())})
@@ -517,7 +521,7 @@ class App:
             if path == "/oauth/register" and method == "POST":
                 if self.limits.wait("register", "all"):
                     return Reply(429, {"error": "slow_down"}, nostore)
-                data = json.loads(body or b"{}")
+                data = read_json(body or b"{}")
                 return Reply(201, self.oauth.register(data if isinstance(data, dict) else {}), nostore)
             if path == "/oauth/token" and method == "POST":
                 form = dict(urllib.parse.parse_qsl(body.decode("utf-8", "replace")))
@@ -641,18 +645,28 @@ class App:
         self._let_go()
         for owner_id, request_ids in self.accounts.notices_due(self.now()).items():
             self.accounts.clear_notices(owner_id)
-            requests = [r for r in (self.accounts.request(rid) for rid in request_ids) if r and r["status"] == "pending"]
-            for chat in (self.slack, self.teams):  # the ones from a Slack or Teams team go there; the rest by email
-                sent = {r["id"] for r in chat.digest(owner_id, requests)}
-                requests = [r for r in requests if r["id"] not in sent]
-            address = self.accounts.email_of(owner_id)
-            if requests and address and self.accounts.wants_email(owner_id):
-                self._send_mail(address, *digest_email([(r, self._answer_links(r)) for r in requests]))
+            try:
+                self._digest(owner_id, request_ids)
+            except Exception as e:  # one person's Slack failing doesn't keep the next person's digest
+                print(f"Couldn't send a digest: {type(e).__name__}: {e}", file=sys.stderr)
+
+    def _digest(self, owner_id: str, request_ids: list) -> None:
+        """What waited for one person, all at once, wherever they use WhoKnows."""
+        requests = [r for r in (self.accounts.request(rid) for rid in request_ids) if r and r["status"] == "pending"]
+        for chat in (self.slack, self.teams):  # the ones from a Slack or Teams team go there; the rest by email
+            sent = {r["id"] for r in chat.digest(owner_id, requests)}
+            requests = [r for r in requests if r["id"] not in sent]
+        address = self.accounts.email_of(owner_id)
+        if requests and address and self.accounts.wants_email(owner_id):
+            self._send_mail(address, *digest_email([(r, self._answer_links(r)) for r in requests]))
 
     def told_answered(self, request_id: str) -> None:
         """Whoever asked hears how it went, wherever they asked from."""
-        self.slack.answered(request_id)
-        self.teams.answered(request_id)
+        for chat in (self.slack, self.teams):
+            try:
+                chat.answered(request_id)
+            except Exception as e:  # the answer is saved, and the asker sees it under Requests either way
+                print(f"Couldn't tell someone their request was answered: {type(e).__name__}: {e}", file=sys.stderr)
 
     def _send_mail(self, address: str, subject: str, text: str, html_body: str) -> None:
         send = lambda: self.mailer.send(address, subject, text, html_body)
@@ -791,14 +805,22 @@ class App:
             waiting.append({"person": held["person"], "request": rid, **({"busy_until": free_at} if free_at else {})})
             result["notified"] += new
             if new:
-                self._tell(held["owner"], rid)
+                try:
+                    self._tell(held["owner"], rid)
+                except Exception as e:  # Slack is down, say. The answer still goes out, and tick() tells them soon
+                    print(f"Couldn't tell someone about a request, trying again: {type(e).__name__}: {e}", file=sys.stderr)
+                    self.accounts.hold_notice(rid, held["owner"])
         result["waiting"] = waiting
         # Anyone not yet told about a change hears it here, once, in whatever app they asked from.
         if not self.accounts.saw_notice(user_id, self.notice()["id"]):
             result["notice"] = self.notice()
             self.accounts.mark_notice(user_id, self.notice()["id"])
         if summary and self.summarize and result["quotes"]:
-            text = self.summarize(question, result["quotes"])
+            try:
+                text = self.summarize(question, result["quotes"])
+            except Exception as e:  # an extra, never worth losing the answer over
+                print(f"No short answer: {type(e).__name__}: {e}", file=sys.stderr)
+                text = None
             if text:
                 result["summary"] = text
         return result
@@ -950,6 +972,17 @@ class App:
         return [{**c, **self.reader.state(self._source(team_id, c)[0])} for c in self.accounts.connections(team_id)]
 
 
+def read_json(body: bytes):
+    """A request's JSON, or ValueError: also for brackets nested past what Python can follow, and for halves of
+    characters ("\\ud800"), which are JSON but not text and can't be stored."""
+    try:
+        data = json.loads(body)
+        json.dumps(data, ensure_ascii=False).encode()
+        return data
+    except RecursionError:
+        raise ValueError("nested too deep") from None
+
+
 def _slow_down(seconds: int) -> Reply:
     minutes = (seconds + 59) // 60
     when = f"{minutes} minute{'s' if minutes != 1 else ''}" if minutes < 120 else f"{(minutes + 59) // 60} hours"
@@ -960,6 +993,7 @@ def serve(app: App, host: str = "127.0.0.1", port: int = 8400) -> ThreadingHTTPS
     class Handler(BaseHTTPRequestHandler):
         server_version = "WhoKnows"
         sys_version = ""
+        timeout = 30  # a connection that says nothing is let go, so idle ones can't pile up
 
         def _go(self):
             try:

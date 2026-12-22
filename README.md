@@ -367,6 +367,7 @@ The tests cover:
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
 - reading repos: small git clones that never fetch a key file or show a token, questions answered from the last good reading while GitHub is slow or down, and what we may no longer read deleted at once
+- who may do what on every team route, nonsense sent to all of them, and failure drills (disk full, database locked, Slack or email down)
 - backups: signed the way Amazon's own example is, encrypted before they leave, read back, kept two weeks, and restored with the team's rules intact
 - private repos through the GitHub App: installing it for one team only, one-repo read-only tokens, uninstalling
 - your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
@@ -374,6 +375,8 @@ The tests cover:
 - the Microsoft Teams app, against a stand-in for Microsoft: Bot Framework tokens (forged, expired, for another bot or another address), answers kept private, request cards, busy, and deleting
 - the MCP server and its OAuth sign-in: PKCE, exact back-addresses, consent that can't be forged or reused by someone else, one-time codes and refresh tokens, tokens that only work at /mcp, and the three tools
 - busy and quiet hours: requests held, and one digest after
+
+[docs/testing.md](docs/testing.md) has the rest: the web app in a real browser, a smoke test for a running server, and the checklist for staging.
 
 GitHub Actions runs them on Python 3.11, 3.13 and 3.14 on every push, checks that the site's traces match the code, and type-checks and builds the website.
 

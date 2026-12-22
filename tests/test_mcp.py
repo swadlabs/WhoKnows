@@ -82,6 +82,35 @@ class McpCase(unittest.TestCase):
                                                               "params": params or {}}).encode())
 
 
+class NonsenseTests(McpCase):
+    """Strange requests from an app that's signed in, and from one that isn't: an answer, never a crash."""
+
+    def test_strange_calls(self):
+        token = self.tokens()["access_token"]
+        strange = [None, 5, "x", [], [1], {"name": 5}, {"name": []}, {"name": "ask_team", "arguments": 5}, {"_meta": 5},
+                   {"name": "ask_team", "arguments": {"question": {"a": 1}, "team": []}}, {"_meta": {"io.modelcontextprotocol/protocolVersion": []}},
+                   {"protocolVersion": {}}, {"name": "ask_team", "arguments": {"question": "\ud800"}}]
+        for method in ("tools/call", "initialize", "tools/list", "nope"):
+            for params in strange:
+                for rid in (1, "a", None, [], {}):
+                    with self.subTest(method=method, params=params, rid=rid):
+                        body = json.dumps({"jsonrpc": "2.0", "id": rid, "method": method, "params": params}).encode()
+                        reply = self.app.handle("POST", "/mcp", {"Authorization": f"Bearer {token}"}, body)
+                        self.assertLess(reply.status, 500)
+                        self.assertNotIn("Traceback", json.dumps(reply.body))
+        for raw in (b"[" * 60000, b"\xff", b"[]", b"null"):
+            self.assertEqual(self.app.handle("POST", "/mcp", {"Authorization": f"Bearer {token}"}, raw).status, 400)
+
+    def test_strange_apps_and_forms(self):
+        for raw in (b"[" * 60000, b"\xff", b"[]", b'{"redirect_uris": 5}', b'{"redirect_uris": [5]}', b'{"redirect_uris": [{}]}',
+                    b'{"client_name": [], "redirect_uris": ["https://a.example/x"]}', b'{"redirect_uris": ["https://a.example/x"], "client_name": "\\ud800"}'):
+            with self.subTest(raw=raw[:40]):
+                self.assertLess(self.app.handle("POST", "/oauth/register", {}, raw).status, 500)
+        for form in (b"", b"\xff=%ff", b"grant_type=refresh_token&refresh_token=%00", b"grant_type=authorization_code&code[]=1"):
+            with self.subTest(form=form):
+                self.assertEqual(self.app.handle("POST", "/oauth/token", {}, form).status // 100, 4)
+
+
 class OAuthTests(McpCase):
     def test_metadata_says_where_and_how(self):
         prm = self.app.handle("GET", "/.well-known/oauth-protected-resource/mcp", {}).body

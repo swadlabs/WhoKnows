@@ -267,7 +267,10 @@ class Accounts:
         self._do("DELETE FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
         self._do("DELETE FROM requests WHERE team_id = ? AND status = 'pending' AND (owner_id = ? OR asker_id = ?)",
                  (team_id, user_id, user_id))
-        self._touch(team_id)
+        if self.members(team_id):
+            self._touch(team_id)
+        else:  # nobody could ever get at it again, so it isn't kept
+            self._drop_team(team_id)
 
     # ----------------------------------------------------------- invites
 
