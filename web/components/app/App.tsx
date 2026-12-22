@@ -2,7 +2,7 @@
 
 // The app: sign in, your teams, and one team's Ask, Requests, Team and Your sharing tabs.
 // Everything here is a client of the hosted API (lib/api.ts); nothing is kept on this site's side.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bell } from "lucide-react";
 import { API, PRIVACY, TERMS } from "@/lib/links";
 import {
@@ -428,6 +428,20 @@ function Team({
     load();
   }, [load]);
 
+  // While a repo is being read for the first time, look again until its agents are ready (for two minutes at most).
+  const looks = useRef(0);
+  const mineKnown = info?.members.find((m) => m.id === me.user.id)?.commits !== undefined;
+  const gettingReady =
+    !!info && (info.connections.some((c) => c.state === "reading") || (!mineKnown && info.connections.some((c) => c.state === "ready")));
+  useEffect(() => {
+    if (!gettingReady || looks.current >= 40) return;
+    const t = setTimeout(() => {
+      looks.current += 1;
+      load();
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [gettingReady, info, load]);
+
   if (error && !info) {
     return (
       <div className={s.page}>
@@ -483,7 +497,7 @@ function Team({
           }}
         />
       )}
-      {tab === "sharing" && <SharingTab id={id} />}
+      {tab === "sharing" && <SharingTab id={id} known={<Known info={info} me={me} />} />}
     </div>
   );
 }
@@ -573,6 +587,11 @@ function Result({ answer }: { answer: Answer }) {
           <span className={s.dim}>Written by AI from the quotes below. Check them before you act on it.</span>
         </div>
       )}
+      {answer.unread?.map((u) => (
+        <p key={u.repo} className={s.dim}>
+          This answer doesn&apos;t include {u.repo}: {u.why}.
+        </p>
+      ))}
       {answer.quotes.map((q) => (
         <div key={q.person + q.text} className={s.card}>
           <span className={s.kick}>What {q.person} wrote{q.from ? ` · ${q.from}` : ""}</span>
@@ -724,7 +743,10 @@ function People({
                   {m.name}
                   {m.id === me.user.id ? " (you)" : ""}
                 </span>
-                <span className={s.mono}>{m.role}</span>
+                <span className={s.mono}>
+                  {m.commits !== undefined && `${m.commits} commit${m.commits === 1 ? "" : "s"} · `}
+                  {m.role}
+                </span>
               </li>
             ))}
           </ul>
@@ -753,6 +775,8 @@ function People({
                 <span className={s.stackTight}>
                   <span className={s.path}>{c.ref}</span>
                   {c.kind === "github-app" && <span className={s.mono}>private · through the GitHub App · read-only</span>}
+                  {c.state === "reading" && <span className={s.mono}>reading it for the first time…</span>}
+                  {c.error && <span className={s.dim}>{c.state === "error" ? "Couldn't read it" : "Couldn't check for new commits"}: {c.error}.</span>}
                 </span>
                 {(owner || c.added_by === me.user.id) && (
                   <button type="button" className={s.textButton} disabled={busy} onClick={() => act(() => call("DELETE", `/api/teams/${id}/connections/${c.id}`))}>
@@ -900,7 +924,35 @@ function PrivateRepos({ id, info, owner, onChange }: { id: string; info: TeamInf
   );
 }
 
-function SharingTab({ id }: { id: string }) {
+// How much your agent has to go on. A 0 is something to fix, so it says how.
+function Known({ info, me }: { info: TeamInfo; me: Me }) {
+  const commits = info.members.find((m) => m.id === me.user.id)?.commits;
+  if (info.connections.length === 0 || commits === undefined) return null;
+  const repos = info.connections.filter((c) => c.state === "ready").map((c) => c.ref);
+  const where = repos.length === 1 ? repos[0] : `your team's ${repos.length} repos`;
+  const github = me.user.identities.some((i) => i.provider === "github");
+  return (
+    <section className={s.stackTight}>
+      <h2 className={s.h2}>What your agent knows</h2>
+      {commits > 0 ? (
+        <p>
+          {commits} of your commit{commits === 1 ? "" : "s"} from the last two years, in {where}.
+        </p>
+      ) : (
+        <>
+          <p>We found no commits by you in {where}, so your agent only knows your notes.</p>
+          <p className={s.dim}>
+            {github
+              ? "If you've committed there, it was with an email GitHub doesn't know is yours. Add that email to your GitHub account and your commits show up here within a few hours."
+              : "Commits are matched to you by GitHub username or email. Add your GitHub sign-in under Your account and they show up here."}
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function SharingTab({ id, known }: { id: string; known: React.ReactNode }) {
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [error, setError] = useState("");
 
@@ -933,6 +985,7 @@ function SharingTab({ id }: { id: string }) {
           {error}
         </p>
       )}
+      {known}
       <NotesForm id={id} />
       <BusyForm />
       <EmailToggle />

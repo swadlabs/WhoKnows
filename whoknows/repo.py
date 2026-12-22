@@ -33,7 +33,7 @@ from .agent import PersonalAgent
 from .cards import RANK, Card, Claim, when_words
 from .network import Network
 from .policy import ASK, Policy
-from .sources import LocalGit, SourceError, open_source
+from .sources import NOREPLY, LocalGit, SourceError, open_source
 from .workspace import Workspace
 
 # Words that say nothing about which part of a codebase a question is about.
@@ -73,38 +73,52 @@ def git(repo: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True).stdout
 
 
-def read_history(repo: Path, days: int = 1825, max_commits: int = 4000) -> list[dict]:
-    """Recent non-merge commits: who, when, what they said, and which files."""
-    recent = [int(t) for t in git(repo, "log", "-n500", "--format=%ct").split()]
+def read_history(repo: Path, days: int = 1825, max_commits: int = 4000, head: str = "HEAD") -> list[dict]:
+    """Recent non-merge commits: who (after .mailmap), when, what they said, and which files.
+    Only whole-file renames count as renames: spotting edited ones needs file contents, which a clone made
+    without them (clones.py) would fetch one by one."""
+    recent = [int(t) for t in git(repo, "log", "-n500", "--format=%ct", head).split()]
     if not recent:
         return []
     since = datetime.fromtimestamp(max(recent) - days * 86400, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    out = git(repo, "log", "--no-merges", f"--since={since}", f"-n{max_commits}", "--name-only",
-              "--format=%x1e%h%x1f%an%x1f%ae%x1f%at%x1f%s%x1f%b%x1d")
+    out = git(repo, "log", "--no-merges", f"--since={since}", f"-n{max_commits}", "--name-only", "-M100%",
+              "--format=%x1e%H%x1f%aN%x1f%aE%x1f%at%x1f%s%x1f%b%x1d", head)
+    edge = _shallow_edge(repo)
     commits = []
     for chunk in out.split("\x1e"):
         if "\x1d" not in chunk:
             continue
         head, names = chunk.split("\x1d", 1)
         sha, name, email, at, subject, body = head.split("\x1f", 5)
+        if sha in edge:
+            continue
         files = [f for f in names.split("\n") if f.strip() and not SKIP.search(f)]
         body = EMAIL.sub("", TRAILER.sub("", body)).strip()  # no co-author lines or addresses in quotes
-        commits.append({"sha": sha, "name": name.strip(), "email": email.strip().lower(), "at": int(at),
+        commits.append({"sha": sha[:7], "id": sha, "name": name.strip(), "email": email.strip().lower(), "at": int(at),
                         "subject": EMAIL.sub("", subject).strip(), "body": body, "files": files})
     return commits
 
 
-def read_codeowners(repo: Path) -> list[tuple[str, str]]:
+def _shallow_edge(repo: Path) -> set[str]:
+    """The oldest commits of a shallow clone. git shows each one as if it had written every file in the repo."""
+    where = Path(repo) / git(repo, "rev-parse", "--git-path", "shallow").strip()
+    return set(where.read_text().split()) if where.is_file() else set()
+
+
+def codeowner_rules(text: str) -> list[tuple[str, str]]:
+    """A CODEOWNERS file as (pattern, owner) pairs."""
     rules = []
-    for rel in CODEOWNERS:
-        path = repo / rel
-        if path.is_file():
-            for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-                line = line.split("#", 1)[0].strip()
-                if line:
-                    pattern, *owners = line.split()
-                    rules += [(pattern, owner) for owner in owners]
+    for line in text.splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            pattern, *owners = line.split()
+            rules += [(pattern, owner) for owner in owners]
     return rules
+
+
+def read_codeowners(repo: Path) -> list[tuple[str, str]]:
+    return [rule for rel in CODEOWNERS if (repo / rel).is_file()
+            for rule in codeowner_rules((repo / rel).read_text(encoding="utf-8", errors="replace"))]
 
 
 def owns(pattern: str, path: str) -> bool:
@@ -130,17 +144,45 @@ def _slug(name: str, taken: set) -> str:
     return slug
 
 
+def by_people(commits: list[dict]) -> list[dict]:
+    """The commits that people made: not a bot's."""
+    return [c for c in commits if not BOT.search(c["name"]) and not BOT.search(c["email"])]
+
+
+def newest_files(commits: list[dict]) -> list[str]:
+    """Every file people changed, the most recently changed first: the order files are read in."""
+    touched: dict[str, float] = {}
+    for c in by_people(commits):
+        for f in c["files"]:
+            touched[f] = max(touched.get(f, 0), c["at"])
+    return sorted(sorted(touched), key=lambda f: -touched[f])
+
+
+def who_wrote(commits: list[dict]) -> dict[str, str]:
+    """{email: one key per person}. A GitHub login decides, when it's known: two names or addresses with one login
+    are one person, and two people who share a name but not a login stay two. Otherwise, one person per name."""
+    name_of, login_of, logins_named = {}, {}, defaultdict(set)
+    for c in commits:
+        name = name_of.setdefault(c["email"], " ".join(c["name"].lower().split()))
+        private = NOREPLY.search(c["email"])
+        login = (c.get("login") or (private.group(1) if private else "")).lower()
+        if login:
+            login_of[c["email"]] = login
+            logins_named[name].add(login)
+    keys = {}
+    for email, name in name_of.items():
+        login = login_of.get(email) or (next(iter(logins_named[name])) if len(logins_named[name]) == 1 else "")
+        keys[email] = f"@{login}" if login else name
+    return keys
+
+
 def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, read_files: bool = True) -> dict:
     """People, parts and cards for a real repo, from its own history. `repo` is a path to a checkout or a
     source from sources.py (a GitHub repo, say). With read_files off, only the history: no file text."""
     source = repo if hasattr(repo, "commits") else LocalGit(repo)
     now = time.time() if now is None else now
-    commits = [c for c in source.commits(days) if not BOT.search(c["name"]) and not BOT.search(c["email"])]
-
-    # One person per name, whatever addresses they committed from.
-    key_of = {}
-    for c in commits:
-        key_of.setdefault(c["email"], " ".join(c["name"].lower().split()))
+    commits = by_people(source.commits(days))
+    key_of = who_wrote(commits)
     counts = Counter(key_of[c["email"]] for c in commits)
     keep = {k for k, _ in counts.most_common(top)}
     names, emails, taken = {}, defaultdict(set), set()
@@ -186,7 +228,7 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
             return None
         for k in order:
             local = {e.split("@")[0].split("+")[-1] for e in emails[k]}
-            if h in emails[k] or h in local or h == k.replace(" ", ""):
+            if h in emails[k] or h in local or h == "".join(names[k].lower().split()):
                 return pid[k]
         return None
 
@@ -206,8 +248,7 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
         for f in c["files"]:
             pair = (key_of[c["email"]], f)
             latest[pair] = max(latest.get(pair, 0), c["at"])
-    touched_at = {f: max(t for (_, g), t in latest.items() if g == f) for f in files}
-    read = source.files(sorted(files, key=lambda f: -touched_at[f])) if read_files and hasattr(source, "files") else {}
+    read = source.files(newest_files(commits)) if read_files and hasattr(source, "files") else {}
     texts = {pid[k]: {} for k in order}
     for f, text in read.items():
         best = max((k for k in order if times[(k, f)]), key=lambda k: (times[(k, f)], latest[(k, f)]), default=None)

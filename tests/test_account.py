@@ -127,8 +127,7 @@ class AccountRouteTests(unittest.TestCase):
         self.maya.sign_in("github")
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def command(self, user, text):

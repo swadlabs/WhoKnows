@@ -64,21 +64,22 @@ Back in the Railway service's **Variables**:
 
 Railway redeploys when variables change. Never commit any of these to the repo.
 
-**Set `GITHUB_TOKEN`, and keep it to public repos.** Without one, GitHub
-allows 60 requests an hour, and reading each commit's list of files is one
-request, so a repo with more than about 60 recent commits runs out the first
-time a team asks something. With a token it's 5,000 an hour. Make one at
-GitHub → Settings → Developer settings → Personal access tokens
-(fine-grained), with **Public repositories** access and no other permissions.
+**Set `GITHUB_TOKEN`, and keep it to public repos.** The server reads repos
+through small git clones, which need no token for public ones. It still asks
+GitHub's API two things: how big the files are, once when a repo has new
+commits, and which GitHub account a commit address belongs to, once per
+address. Without a token GitHub allows 60 of those requests an hour; with one
+it's 5,000. Make one at GitHub → Settings → Developer settings → Personal
+access tokens (fine-grained), with **Public repositories** access and no other
+permissions.
 
 Don't give it private repos. Anyone who signs up can make a team and connect
-any repo by name, and the server reads it with this one token, so a private
-repo this token can see is a private repo anyone can ask about. Private repos
-need each team to grant its own access (a GitHub App), which isn't built yet.
+any repo by name. Private repos come only through each team's own install of
+the GitHub App ([docs/github-app.md](github-app.md)).
 
-The token expires on the date you picked. When it does, asks fail with
-"renew" in the message and the log says so: make a new one and update the
-variable.
+The token expires on the date you picked. Answers keep working when it does,
+but new files aren't read and new commit addresses aren't matched to people.
+The log says so: make a new one and update the variable.
 
 ## 4. Check it
 
@@ -173,7 +174,8 @@ never sleeps and would use up the Free plan's $1. Keep it off the Free plan.
 ## Backups
 
 Everything that can't be rebuilt is in `/data/accounts.db`: accounts, teams,
-invites and connected repos. Agents are rebuilt from the connected repos, so
+invites and which repos are connected. The clones are in the container's own
+temporary folder, not on the volume, so no repo's history is in a backup. Agents are rebuilt from the connected repos, so
 they need no backup.
 
 Turn on backups in the service's **Backups** tab: pick a schedule (daily is

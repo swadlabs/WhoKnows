@@ -19,7 +19,7 @@ from whoknows.api import App
 from whoknows.auth import SignIn
 from whoknows.github_app import GitHubApp
 from whoknows.notify import LogMailer
-from whoknows.sources import GitHub
+from whoknows.clones import Clone
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
@@ -98,6 +98,7 @@ class InstallTests(unittest.TestCase):
         signin = SignIn("https://whoknows.test", b"s" * 32, env=ENV, fetch=FakeProviders())
         self.app = App(self.accounts, signin, "https://whoknows.test", mailer=LogMailer(log=False), background=False,
                        gh_app_env=APP_ENV, gh_app_fetch=self.github)
+        self.app.reader.want = lambda *a, **k: None  # these tests are about who may read what: no real reading
         self.maya, self.sam = Browser(self.app), Browser(self.app)
         self.maya.sign_in("github")
         self.sam.sign_in("google")
@@ -105,6 +106,7 @@ class InstallTests(unittest.TestCase):
         self.sam.go("POST", "/api/join", {"code": self.maya.go("POST", f"/api/teams/{self.team}/invites").body["code"]})
 
     def tearDown(self):
+        self.app.close()
         self.accounts.close()
 
     def install(self, who="maya", installation=77):
@@ -123,9 +125,11 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(len(self.github.made("/applications/")), 1)  # the installer's own token is revoked at once
         c = self.maya.go("POST", f"/api/teams/{self.team}/connections", {"repo": "acme/secret"}).body
         self.assertEqual(c["kind"], "github-app")
-        source = self.app._source(self.team, c)
-        self.assertIsInstance(source, GitHub)
-        self.assertEqual(source.token, "ghs_secret_only")
+        key, make = self.app._source(self.team, c)
+        source = make("/nowhere", None)
+        self.assertIsInstance(source, Clone)
+        self.assertEqual((source.token, source.api.token), ("ghs_secret_only",) * 2)
+        self.assertEqual(key, ("app", 77, "acme/secret"))
         self.assertEqual(self.maya.go("GET", f"/api/teams/{self.team}").body["installations"], [{"account": "acme"}])
 
     def test_a_repo_the_app_wasnt_given_cant_be_connected_through_it(self):
@@ -148,9 +152,10 @@ class InstallTests(unittest.TestCase):
         self.install()
         other = self.sam.go("POST", "/api/teams", {"name": "Elsewhere"}).body["id"]
         c = self.sam.go("POST", f"/api/teams/{other}/connections", {"repo": "acme/secret"}).body
-        self.assertEqual(c["kind"], "github")  # treated as a public repo: read with the public-only token
-        source = self.app._source(other, c)
-        self.assertNotEqual(source.token, "ghs_secret_only")
+        self.assertEqual(c["kind"], "github")  # treated as a public repo
+        key, make = self.app._source(other, c)
+        self.assertIsNone(make("/nowhere", None).token)  # no token at all, so a private repo just isn't there
+        self.assertEqual(key, ("public", "acme/secret"))  # and never the reading made with the installation
 
     def test_uninstalling_on_github_takes_it_away_with_its_repos(self):
         self.install()

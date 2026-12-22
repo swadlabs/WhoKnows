@@ -74,6 +74,12 @@ Each person can only do so much in a while (LIMITS), so one account can't use
 up the server's GitHub allowance or its hosting budget. WHOKNOWS_ALLOW, when
 set, is who may sign in at all: GitHub logins, email addresses, and @domains.
 
+Connected repos are read in the background, through small git clones in a
+temporary folder (reading.py, clones.py). A question is answered from the last
+good reading and never waits on GitHub, except a team's very first one, which
+waits a few seconds and then says what's happening. When a repo couldn't be
+read, the answer says which one it's missing, under "unread".
+
     WHOKNOWS_SECRET=<at least 32 random characters>
     WHOKNOWS_BASE_URL=https://whoknows.example.com
     WHOKNOWS_GITHUB_CLIENT_ID=... WHOKNOWS_GITHUB_CLIENT_SECRET=...   (and/or Google, Microsoft)
@@ -95,24 +101,28 @@ import os
 import re
 import secrets
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
 from collections import deque
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
-from .members import MemberTeam
+from .clones import Clone, git_ready
+from .members import Closed, MemberTeam
 from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
 from .seal import Seal, SealError
-from .github_app import GitHubApp, GitHubAppError
+from .github_app import GitHubApp, GitHubAppError, NoAccess
+from .reading import Reader
 from .slack import Slack
 from .mcp import McpServer
 from .msteams import MicrosoftTeams
 from .oauth import OAuthError, OAuthServer, consent_page, signin_page
-from .sources import GitHub, SourceError
+from .sources import GitHub, Gone, SourceError
 from .notice import files_from, notice
 from .summary import summarizer_from_env
 
@@ -120,7 +130,8 @@ MAX_BODY = 64 * 1024
 MAX_QUESTION = 500
 SESSION_COOKIE = "wk_session"
 SIGNIN_COOKIE = "wk_signin"
-REBUILD_AFTER = 15 * 60  # a team's agents are rebuilt this often, so new commits show up
+FIRST_READ = 8           # how long a team's very first question waits for its repos to be read
+IDLE_AFTER = 24 * 60 * 60  # agents nobody has asked for this long are let go, and what was read for them deleted
 HANDOFF_SECONDS = 60     # how long the web app has to trade its one-time code
 TIDY_EVERY = 60 * 60     # how often expired sign-ins, invites and old requests are deleted
 
@@ -142,6 +153,10 @@ class AskError(Exception):
     def __init__(self, status: int, message: str):
         super().__init__(message)
         self.status = status
+
+
+class StillReading(Exception):
+    """This team's repos are being read for the first time."""
 
 
 class Reply:
@@ -206,7 +221,7 @@ class App:
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
                  app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
-                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None, summarize=None):
+                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None, summarize=None, reading_folder=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -229,7 +244,10 @@ class App:
         self.oauth = OAuthServer(self, fetch_document=oauth_fetch)
         self.mcp = McpServer(self)
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
-        self._built: dict[str, tuple] = {}   # team id -> (version, when, MemberTeam)
+        self.clone = git_ready()  # without git, repos are read through GitHub's API, a few hundred commits at most
+        self.reader = Reader(reading_folder, now=now, changed=self._read_again)  # what's in each connected repo (reading.py)
+        self._built: dict[str, tuple] = {}   # team id -> (made from: the team's version and each repo's reading, when, MemberTeam)
+        self._asked: dict[str, float] = {}   # team id -> when someone last asked
         self._building: dict[str, threading.Lock] = {}
         self._lock = threading.Lock()
 
@@ -428,9 +446,10 @@ class App:
         if role is None:
             return _error(404, "Nothing here.")  # not on the team: it might as well not exist
         if rest == "" and method == "GET":
+            self._get_ready(team_id)
             return _json(200, {"team": self.accounts.team(team_id), "you": role,
-                               "members": self.accounts.members(team_id),
-                               "connections": self.accounts.connections(team_id),
+                               "members": self._members(team_id, me["id"], role),
+                               "connections": self.repo_states(team_id),
                                "private_repos": self.gh_app.on,
                                "installations": [{"account": i["account"]} for i in self.accounts.installations(team_id)]})
         action = {"/invites": "invite", "/connections": "connect", "/ask": "ask",
@@ -442,7 +461,9 @@ class App:
             invite = self.accounts.invite(team_id, me["id"])
             return _json(201, {**invite, "link": f"{self.base_url}/join/{invite['code']}"})
         if rest == "/connections" and method == "POST" and not cid:
-            return _json(201, self.connect_repo(team_id, me["id"], data.get("repo", "")))
+            connected = self.connect_repo(team_id, me["id"], data.get("repo", ""))
+            self._get_ready(team_id)  # start reading it now, so it's ready by the first question
+            return _json(201, connected)
         if rest == "/connections" and method == "DELETE" and cid:
             self.accounts.disconnect(team_id, me["id"], cid)
             return _json(200, {"ok": True})
@@ -613,7 +634,9 @@ class App:
         return {c: f"{self.base_url}/answer/{token}?choice={c}" for c, _ in CHOICES}
 
     def tick(self) -> None:
-        """Once a minute: people who were busy and are free now get one digest of what came in meanwhile."""
+        """Once a minute: people who were busy and are free now get one digest of what came in meanwhile, and
+        what was read for teams that are gone, or quiet, is deleted."""
+        self._let_go()
         for owner_id, request_ids in self.accounts.notices_due(self.now()).items():
             self.accounts.clear_notices(owner_id)
             requests = [r for r in (self.accounts.request(rid) for rid in request_ids) if r and r["status"] == "pending"]
@@ -676,6 +699,12 @@ class App:
                 self.gh_app.forget(installation)
                 for team_id in self.accounts.drop_installation(installation):
                     self.forget_team(team_id)
+        if headers.get("x-github-event") == "installation_repositories" and event.get("action") == "removed":
+            installation = event.get("installation", {}).get("id")
+            if installation:
+                self.gh_app.forget(installation)  # the tokens we hold, then see for ourselves what's still ours to read
+                for repo in event.get("repositories_removed") or []:
+                    self.reader.again(str(repo.get("full_name", "")))
         return Reply(200, {"ok": True})
 
     def _answer_page(self, method: str, token: str, query: dict, body: bytes) -> Reply:
@@ -738,11 +767,20 @@ class App:
             raise AskError(400, f"Keep it under {MAX_QUESTION} characters.")
         if not self.accounts.connections(team_id):
             raise AskError(409, "Connect a repo first, so the agents have something to know.")
+        rules, notes = self.accounts.rules(team_id), self.accounts.notes(team_id)
         try:
-            team = self.team_agents(team_id)
-            result = team.ask(user_id, question, rules=self.accounts.rules(team_id), notes=self.accounts.notes(team_id))
+            try:
+                result = self.team_agents(team_id).ask(user_id, question, rules=rules, notes=notes)
+            except Closed:  # newer agents took over between finding these and asking them
+                result = self.team_agents(team_id).ask(user_id, question, rules=rules, notes=notes)
+        except StillReading:
+            raise AskError(503, "Your agents are reading your repos for the first time. Ask again in a minute.") from None
         except SourceError as e:
             raise AskError(502, f"Couldn't read a connected repo: {e}.") from None
+        unread = [{"repo": c["ref"], "why": c.get("error", "still being read for the first time")}
+                  for c in self.repo_states(team_id) if c["state"] != "ready"]
+        if unread:  # the others answered, so say what this answer is missing
+            result["unread"] = unread
         # What an ask-first teammate's agent wanted to share waits for their yes. The asker only learns who.
         waiting = []
         for held in result.pop("held"):
@@ -763,20 +801,33 @@ class App:
                 result["summary"] = text
         return result
 
-    def _source(self, team_id: str, connection: dict):
-        """Where a connected repo is read from. A private one only through this team's own installation."""
+    def _source(self, team_id: str, connection: dict) -> tuple:
+        """Where a connected repo is read from: a key for its readings, and what makes the source when it's time to.
+        A private one only through this team's own installation, which is part of the key: a team without that
+        installation can't come across what was read with it."""
+        ref = connection["ref"]
         if self.source_for:
-            return self.source_for(connection)
-        if connection["kind"] == "github-app":
-            owner, _, name = connection["ref"].partition("/")
-            installation = self.accounts.installation_for(team_id, owner)
+            return ("test", ref.lower()), lambda folder, last: self.source_for(connection)
+        if connection["kind"] != "github-app":  # public: a clone with no token at all, so it can't be a private one
+            return ("public", ref.lower()), lambda folder, last: (last or Clone(folder, ref, now=self.now) if self.clone
+                                                                  else GitHub(ref))
+        owner, _, name = ref.partition("/")
+        installation = self.accounts.installation_for(team_id, owner)
+
+        def private(folder, last):
             if installation is None:
-                raise SourceError(f"{connection['ref']} came through a GitHub App installation this team no longer has")
+                raise Gone(f"{ref} came through a GitHub App installation this team no longer has")
             try:
-                return GitHub(connection["ref"], token=self.gh_app.repo_token(installation, name))
+                token = self.gh_app.repo_token(installation, name)
             except GitHubAppError as e:
-                raise SourceError(str(e)) from None
-        return GitHub(connection["ref"])  # public: the server's own token reads public repos only
+                raise (Gone if isinstance(e, NoAccess) else SourceError)(str(e).rstrip(".")) from None
+            if not self.clone:
+                return GitHub(ref, token=token)
+            if last:
+                last.token = last.api.token = token
+            return last or Clone(folder, ref, token=token, now=self.now)
+
+        return ("app", installation, ref.lower()), private
 
     def connect_repo(self, team_id: str, user_id: str, repo: str) -> dict:
         """Connect owner/repo: through the team's GitHub App installation for that owner if it has one
@@ -796,29 +847,105 @@ class App:
         """Drop a team's built agents, when its data is deleted."""
         with self._lock:
             built = self._built.pop(team_id, None)
+            self._asked.pop(team_id, None)
         if built:
             built[2].close()
 
+    def close(self) -> None:
+        """Finish reading, and delete everything read from connected repos."""
+        self.reader.close()
+        for team_id in list(self._built):
+            self.forget_team(team_id)
+
+    def _let_go(self) -> None:
+        """Agents of teams that were deleted or have gone quiet, and readings no team has connected anymore."""
+        teams = self.accounts.connected()
+        for team_id in list(self._built):
+            if team_id not in teams or self.now() - self._asked.get(team_id, 0) > IDLE_AFTER:
+                self.forget_team(team_id)
+        self._asked = {t: at for t, at in list(self._asked.items()) if t in teams and self.now() - at <= IDLE_AFTER}
+        self.reader.keep_only({self._source(t, c)[0] for t, conns in teams.items() for c in conns}, IDLE_AFTER)
+
+    def want(self, team_id: str) -> list[tuple]:
+        """Say this team's repos are needed, which reads any that are due in the background. Returns their keys."""
+        # Files are read only once everyone has had a week's notice (notice.py).
+        files, keys = self.now() >= self.files_from, []
+        for c in self.accounts.connections(team_id):
+            key, make = self._source(team_id, c)
+            self.reader.want(key, make, files)
+            keys.append(key)
+        return keys
+
+    def _made_from(self, team_id: str, keys: list) -> tuple:
+        return (self.accounts.team(team_id)["version"], tuple((k, self.reader.rev(k)) for k in keys))
+
     def team_agents(self, team_id: str) -> MemberTeam:
-        """The team's agents, built once and rebuilt when someone joins, leaves or connects something."""
-        version = self.accounts.team(team_id)["version"]
+        """The team's agents, as of the last good reading of its repos. Never waits on GitHub, but for the very
+        first reading (and then only FIRST_READ seconds). Someone joining or leaving, or a repo connected or taken
+        away, counts right away; new commits count once they've been read and the agents remade, in the background."""
+        self._asked[team_id] = self.now()
+        keys = self.want(team_id)
+        if not any(self.reader.rev(k) > 0 for k in keys):
+            self.reader.wait(keys, FIRST_READ)
+        made_from = self._made_from(team_id, keys)
+        if not any(rev > 0 for _, rev in made_from[1]):
+            states = [self.reader.state(k) for k in keys]
+            problem = next((st["error"] for st in states if st["state"] == "error"), None)
+            if problem:
+                raise SourceError(problem)
+            raise StillReading()
+        built = self._built.get(team_id)
+        if built and built[0] == made_from:
+            return built[2]
+        readable = lambda made: {k for k, rev in made[1] if rev > 0}
+        if built and built[0][0] == made_from[0] and readable(built[0]) == readable(made_from):
+            return built[2]  # only newer commits: _read_again is on it
+        return self._build(team_id)
+
+    def _read_again(self, key: tuple) -> None:
+        """A repo has news: remake the agents of the teams that have it, on the reading thread. Until they're
+        ready, questions are answered by the ones there are."""
+        for team_id in list(self._asked):
+            if self.accounts.team(team_id) and any(self._source(team_id, c)[0] == key for c in self.accounts.connections(team_id)):
+                self._build(team_id)
+
+    def _get_ready(self, team_id: str) -> None:
+        """Someone's looking at this team: read what's due, and have its agents made before anyone asks."""
+        self._asked[team_id] = self.now()
+        if any(self.reader.rev(k) > 0 for k in self.want(team_id)) and team_id not in self._built:
+            self.reader.soon(lambda: self._build(team_id))
+
+    def _build(self, team_id: str) -> MemberTeam:
         with self._lock:
             lock = self._building.setdefault(team_id, threading.Lock())
         with lock:  # one build per team at a time; other teams aren't held up
+            keys = [self._source(team_id, c)[0] for c in self.accounts.connections(team_id)]
+            made_from = self._made_from(team_id, keys)
             built = self._built.get(team_id)
-            if built and built[0] == version and self.now() - built[1] < REBUILD_AFTER:
+            if built and built[0] == made_from:
                 return built[2]
             members = []
             for m in self.accounts.members(team_id):
                 logins, emails = self.accounts.handles(m["id"])
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
-            sources = [self._source(team_id, c) for c in self.accounts.connections(team_id)]
-            # Files are read only once everyone has had a week's notice (notice.py). REBUILD_AFTER picks it up.
-            team = MemberTeam(members, sources, files=self.now() >= self.files_from)
-            if built:
-                built[2].close()
-            self._built[team_id] = (version, self.now(), team)
-            return team
+            read = [r for r in (self.reader.load(k) for k in keys) if r is not None]
+            team = MemberTeam(members, read)
+            self._built[team_id] = (made_from, self.now(), team)
+        if built:
+            built[2].close()
+        return team
+
+    def _members(self, team_id: str, user_id: str, role: str) -> list[dict]:
+        """Who's on the team, with how many commits each agent knows: your own, and everyone's if you're an owner,
+        since a 0 is something to fix (usually someone who commits with an address GitHub doesn't know is theirs)."""
+        built = self._built.get(team_id)
+        known = built[2].commits if built and any(rev > 0 for _, rev in built[0][1]) else {}
+        return [{**m, **({"commits": known[m["id"]]} if m["id"] in known and (role == "owner" or m["id"] == user_id) else {})}
+                for m in self.accounts.members(team_id)]
+
+    def repo_states(self, team_id: str) -> list[dict]:
+        """Each connected repo, with whether it's been read yet and what went wrong if it couldn't be."""
+        return [{**c, **self.reader.state(self._source(team_id, c)[0])} for c in self.accounts.connections(team_id)]
 
 
 def _slow_down(seconds: int) -> Reply:
@@ -897,9 +1024,11 @@ def main() -> int:
     mailer = mailer_from_env()
     app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
               app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ),
-              summarize=summarizer_from_env())
+              summarize=summarizer_from_env(), reading_folder=Path(tempfile.gettempdir()) / "whoknows-api")
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
+    for team_id in accounts.connected():  # read everyone's repos now, so nobody's first question after a restart waits
+        app.want(team_id)
     print(f"WhoKnows API on http://{host}:{port} (public address {base}). "
           f"Sign in with: {', '.join(p['name'] for p in signin.available())}. "
           f"{f'Only {len(allow)} people or domains may sign in.' if allow else 'Anyone may sign up.'}"

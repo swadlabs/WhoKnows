@@ -56,6 +56,10 @@ class GitHubAppError(Exception):
     pass
 
 
+class NoAccess(GitHubAppError):
+    """GitHub answered, and the answer is that this repo isn't ours to read. Not a passing problem."""
+
+
 def _fetch(method: str, url: str, headers: dict, data: bytes | None = None) -> tuple[int, dict]:
     try:
         with urllib.request.urlopen(urllib.request.Request(url, data, headers, method=method), timeout=20) as r:
@@ -124,8 +128,10 @@ class GitHubApp:
                                   {**HEADERS, "Authorization": f"Bearer {self._jwt()}", "Content-Type": "application/json"},
                                   json.dumps({"repositories": [repo], "permissions": READ_ONLY}).encode())
         if status != 201 or not data.get("token"):
+            if status not in (401, 403, 404, 422):
+                raise GitHubAppError("GitHub didn't answer. Try again in a minute.")
             # 422: that repo isn't in what the installation was given; 404: the installation is gone.
-            raise GitHubAppError("WhoKnows' GitHub App can't see that repo. Add it to the app's installation on GitHub, "
+            raise NoAccess("WhoKnows' GitHub App can't see that repo. Add it to the app's installation on GitHub, "
                                  "or ask the organization's owner to.")
         until = self.now() + 3600
         try:

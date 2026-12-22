@@ -346,12 +346,12 @@ Run it again with **Decline** in step 4, and your summary says "Omar said no to 
 ### 5. The automated checks
 
 ```sh
-python3 -m unittest discover -s tests          # 384 tests, about 45 seconds
+python3 -m unittest discover -s tests          # about a minute
 python3 -m whoknows --export /tmp/traces       # every story branch, from the engine
 diff -r /tmp/traces site/traces                # no output means the site matches the engine
 ```
 
-The 384 tests cover:
+The tests cover:
 
 - the sharing tiers, and the gate (including made-up and private quotes)
 - search, file paths, diffs and collisions
@@ -366,6 +366,7 @@ The 384 tests cover:
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
+- reading repos: small git clones that never fetch a key file or show a token, questions answered from the last good reading while GitHub is slow or down, and what we may no longer read deleted at once
 - private repos through the GitHub App: installing it for one team only, one-repo read-only tokens, uninstalling
 - your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
 - the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
@@ -373,7 +374,7 @@ The 384 tests cover:
 - the MCP server and its OAuth sign-in: PKCE, exact back-addresses, consent that can't be forged or reused by someone else, one-time codes and refresh tokens, tokens that only work at /mcp, and the three tools
 - busy and quiet hours: requests held, and one digest after
 
-GitHub Actions runs them on Python 3.9 and 3.13 on every push, checks that the site's traces match the code, and type-checks and builds the website.
+GitHub Actions runs them on Python 3.11, 3.13 and 3.14 on every push, checks that the site's traces match the code, and type-checks and builds the website.
 
 ## Run it for a real team
 
@@ -449,6 +450,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/files.py` | Which repo files are read, and the text in them (PDFs and Word files too) |
 | `whoknows/summary.py` | The optional short answer written by AI from what was shared |
 | `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
+| `whoknows/clones.py`, `whoknows/reading.py` | Reading a team's repos through small git clones, in the background, so no question waits on GitHub |
 | `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |
 | `whoknows/notify.py`, `whoknows/slack.py`, `whoknows/msteams.py` | Emails about requests, the Slack app, and the Microsoft Teams app |
 | `whoknows/live.py`, `whoknows/bot.py` | Live seats and the Discord bot |

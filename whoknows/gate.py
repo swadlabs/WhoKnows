@@ -110,6 +110,13 @@ def fingerprint(text: str) -> tuple[set, set, str]:
     return shingles, lines, f" {whole} "
 
 
+def _may_hold(line: str, shingles: set) -> bool:
+    """Whether texts with these shingles could hold this whole line: only if they have every 8 words of it.
+    A line shorter than that can't be told from its shingles, so it always might."""
+    toks = line.split(" ")
+    return all(_h(" ".join(toks[i:i + SHINGLE])) in shingles for i in range(len(toks) - SHINGLE + 1))
+
+
 class Gate:
     def __init__(self, owner: str, workspace, policy):
         self.owner = owner
@@ -120,6 +127,7 @@ class Gate:
         self.released: dict[str, tuple[set, set]] = {}  # recipient -> text the owner published to them
         self._secrets: dict[str, tuple[str, bool]] = {}  # path -> (content digest, holds a key)
         self._prints: dict[str, tuple[str, tuple[set, set, str]]] = {}  # path -> (content digest, fingerprint)
+        self._guarded: dict[tuple, list] = {}  # everything protected() depends on -> what it found
 
     def approve(self, path: str, recipient: str) -> None:
         """Approve only the file version the owner actually reviewed."""
@@ -166,25 +174,37 @@ class Gate:
 
     def protected(self, recipient: str) -> list[tuple[str, set, set]]:
         """Fingerprints of every file that may not reach this recipient, minus public text."""
-        public_s, public_l, public_text = set(), set(), []
-        guarded = []
+        public, guarded, versions = [], [], []
         for path in self.ws.files():
             tier = self.tier(path)
             if tier == AUTO:
+                public.append(path)
+            elif tier == NEVER or not self.allowed(path, recipient):
+                guarded.append(path)
+            versions.append(self.ws.hash(path))
+        rel_s, rel_l = self.released.get(recipient, (set(), set()))
+        # The answer only depends on these: every file and its version, which side of the line each is on, and
+        # what's been released to this person (which only grows). If none of them moved, neither did the answer.
+        state = (tuple(public), tuple(guarded), tuple(versions), (recipient, len(rel_s), len(rel_l)) if rel_s or rel_l else None)
+        if state in self._guarded:
+            return self._guarded[state]
+        out = []
+        if guarded:
+            public_s, public_l, public_text = set(), set(), []
+            for path in public:
                 s, l, flat = self._print(path)
                 public_s |= s
                 public_l |= l
                 public_text.append(flat)
-            elif tier == NEVER or not self.allowed(path, recipient):
-                guarded.append(path)
-        rel_s, rel_l = self.released.get(recipient, (set(), set()))
-        out = []
-        for path in guarded:
-            s, l, _ = self._print(path)
-            s = s - public_s - rel_s
-            l = {x for x in l - public_l - rel_l if not any(f" {x} " in t for t in public_text)}
-            if s or l:
-                out.append((path, s, l))
+            for path in guarded:
+                s, l, _ = self._print(path)
+                s = s - public_s - rel_s
+                l = {x for x in l - public_l - rel_l if not (_may_hold(x, public_s) and any(f" {x} " in t for t in public_text))}
+                if s or l:
+                    out.append((path, s, l))
+        if len(self._guarded) >= 16:
+            self._guarded.clear()
+        self._guarded[state] = out
         return out
 
     def leaks(self, body, recipient: str) -> str | None:

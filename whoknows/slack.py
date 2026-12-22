@@ -44,6 +44,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .members import left_out
 from .notify import where_from
 
 API = "https://slack.com/api/"
@@ -114,6 +115,8 @@ def answer_blocks(result: dict) -> list[dict]:
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text":
                        f":hourglass_flowing_sand: *Waiting on {_plain(w['person'])}.* Their agent asks them before quoting "
                        f"them.{busy} You'll get a DM when they answer."}})
+    if left_out(result):
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": _plain(left_out(result))}]})
     if result.get("notice"):  # once per person (notice.py)
         n = result["notice"]
         blocks += [{"type": "divider"}, {"type": "section", "text": {"type": "mrkdwn", "text":

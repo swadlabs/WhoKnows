@@ -146,8 +146,7 @@ class TeamsTests(unittest.TestCase):
                        background=False, teams_env=ENV_TEAMS, teams_fetch=self.ms)
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def send(self, act, auth=None):

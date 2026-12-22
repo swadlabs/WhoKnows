@@ -44,6 +44,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .members import left_out
 from .notify import where_from
 
 OPENID = "https://login.botframework.com/v1/.well-known/openidconfiguration"
@@ -188,6 +189,8 @@ def answer_card(question: str, result: dict, now: float | None = None) -> dict:
             busy = f" They're busy for about {_for_about(w['busy_until'] - (time.time() if now is None else now))}, so it reaches them then."
         body.append(_rich(_bold(f"Waiting on {w['person']}."), " Their agent asks them before quoting them." + busy +
                           " You'll get a message when they answer."))
+    if left_out(result):
+        body.append(_rich(left_out(result), isSubtle=True))
     if result.get("notice"):  # once per person (notice.py)
         n = result["notice"]
         body += [_rich(_bold(n["title"]), separator=True), _rich(n["text"]),

@@ -67,8 +67,7 @@ class ApiTests(unittest.TestCase):
         self.sam = Browser(self.app)   # signs in with Google as sam@example.com
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def team_with_both(self):
@@ -198,8 +197,7 @@ class SharingTests(unittest.TestCase):
         self.sam_id = self.sam.go("GET", "/api/me").body["user"]["id"]
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def ask(self):
@@ -318,8 +316,7 @@ class EmailTests(unittest.TestCase):
         self.team = f"/api/teams/{team}"
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def ask(self):
