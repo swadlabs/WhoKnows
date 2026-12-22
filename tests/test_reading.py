@@ -1,9 +1,12 @@
 """Questions never wait on GitHub: repos are read in the background, and the last good reading answers meanwhile."""
 
+import contextlib
+import io
 import json
 import threading
 import time
 import unittest
+from unittest import mock
 
 from test_api import SHOP, Browser
 from test_auth import ENV, FakeProviders
@@ -184,6 +187,42 @@ class ReadingTests(unittest.TestCase):
             person.go("DELETE", "/api/me", {"confirm": "delete my account"})
         self.app.tick()
         self.assertEqual((self.app._built, list(self.app.reader.folder.rglob("snapshot.json"))), ({}, []))
+
+    def test_a_team_deleted_while_its_agents_are_being_made_stays_deleted(self):
+        self.connect()
+        self.app.reader.settle()
+        made, api_team = [], api.MemberTeam
+
+        def slow_team(*args, **kwargs):  # the team goes at the worst moment
+            self.app.forget_team(self.team_id)
+            made.append(api_team(*args, **kwargs))
+            return made[-1]
+
+        self.accounts._touch(self.team_id)
+        with mock.patch.object(api, "MemberTeam", slow_team):
+            self.ask()
+        self.assertTrue(made)
+        self.assertEqual(self.app._built, {})
+
+    def test_remaking_one_teams_agents_can_fail_without_holding_up_another(self):
+        self.connect()
+        other = self.maya.go("POST", "/api/teams", {"name": "Other"}).body["id"]
+        self.maya.go("POST", f"/api/teams/{other}/connections", {"repo": "acme/shop"})
+        self.maya.go("POST", f"/api/teams/{other}/ask", RETRY)
+        self.ask()
+        self.app.reader.settle()
+        self.repo.history = SHOP.commits() + [commit("n1", "Maya Chen", "maya@example.com", "Rework the refund ledger", ["ledger.py"])]
+        self.later()
+        build = self.app._build
+        with mock.patch.object(self.app, "_build", side_effect=lambda t: build(t) if t == other else 1 / 0), \
+                contextlib.redirect_stderr(io.StringIO()):
+            self.ask()
+            self.app.reader.settle()
+        self.assertEqual(self.app._built[other][2].commits, {self.maya.go("GET", "/api/me").body["user"]["id"]: 3})
+        refund = {"question": "who knows the refund ledger?"}
+        self.assertEqual(self.ask(question=refund).status, 200)  # still the old agents, and it tries again
+        self.app.reader.settle()
+        self.assertEqual(self.ask(question=refund).body["who"][0]["person"], "Maya Chen")
 
     def test_two_teams_with_the_same_public_repo_share_one_reading(self):
         self.connect()
