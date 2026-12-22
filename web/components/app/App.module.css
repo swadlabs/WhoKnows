@@ -156,7 +156,7 @@
   padding: 12px 16px;
   border-radius: 14px;
   background: color-mix(in oklab, var(--pop) 14%, var(--ground));
-  color: var(--pop-ink);
+  color: color-mix(in oklab, var(--pop-ink) 75%, var(--ink)); /* on the tint, --pop-ink alone is under 4.5:1 */
 }
 
 .notice {

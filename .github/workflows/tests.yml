@@ -76,3 +76,37 @@ jobs:
       - name: No em or en dashes in the site's source
         run: |
           if LC_ALL=C.UTF-8 grep -rnP "\x{2014}|\x{2013}" web/app web/components web/lib; then exit 1; fi
+
+  webapp:
+    # The app at /app/ in a real browser, against a real API server on this machine: signing in, joining, asking,
+    # asking first, answering, and what people see when things break. On a computer's screen and a phone's.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the app for a local API
+        working-directory: web
+        env:
+          NEXT_PUBLIC_BASE_PATH: ""
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8466
+        run: |
+          npm ci
+          npm run build
+      - name: Use it in a browser
+        run: |
+          python -m pip install -r requirements-dev.txt playwright
+          npm install --no-save --prefix /tmp/axe axe-core@4
+          python tools/webapp_check.py --browser "$(command -v google-chrome)" --axe /tmp/axe/node_modules/axe-core/axe.min.js --shots /tmp/shots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: webapp-screenshots
+          path: /tmp/shots
+          if-no-files-found: ignore

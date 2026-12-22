@@ -64,7 +64,7 @@ class McpServer:
         return self.app.accounts
 
     def handle(self, method: str, headers: dict, body: bytes):
-        from .api import Reply
+        from .api import Reply, read_json
 
         oauth = self.app.oauth
         if headers.get("origin") and headers["origin"] != self.app.web:
@@ -81,12 +81,14 @@ class McpServer:
             return Reply(403, {"error": "That token can't ask."},
                          [("WWW-Authenticate", challenge + ', error="insufficient_scope"')])
         try:
-            msg = json.loads(body or b"{}")
+            msg = read_json(body or b"{}")
         except ValueError:
             return Reply(400, _error(None, -32700, "That isn't JSON."))
         if not isinstance(msg, dict) or msg.get("jsonrpc") != "2.0" or not isinstance(msg.get("method"), str):
             return Reply(400, _error(None, -32600, "Send one JSON-RPC request."))
         rid, name, params = msg.get("id"), msg["method"], msg.get("params") or {}
+        if not isinstance(params, dict) or not isinstance(params.get("_meta") or {}, dict):
+            return Reply(400, _error(rid, -32602, "params must be an object."))
         if "id" not in msg:  # a notification: nothing to answer
             return Reply(202, None)
         if headers.get("mcp-method") and headers["mcp-method"] != name:
@@ -121,7 +123,7 @@ class McpServer:
         if name == "tools/list":
             return {"tools": TOOLS, **({"ttlMs": 3_600_000, "cacheScope": "private"} if modern else {})}
         if name == "tools/call":
-            tool, args = params.get("name"), params.get("arguments") or {}
+            tool, args = str(params.get("name")), params.get("arguments") or {}
             if not isinstance(args, dict):
                 raise _RpcError(-32602, "arguments must be an object.")
             handler = {"list_teams": self._list_teams, "ask_team": self._ask, "waiting_on_me": self._waiting}.get(tool)
