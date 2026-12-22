@@ -133,7 +133,8 @@ class Accounts:
                          (seal.close(row["bot_token"]), row["slack_team"]))
 
     def close(self) -> None:
-        self.db.close()
+        with self._lock:  # closing under a query that's running on another thread crashes Python itself
+            self.db.close()
 
     def _do(self, sql: str, args=()):
         with self._lock:

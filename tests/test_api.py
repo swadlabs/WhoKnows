@@ -401,8 +401,10 @@ class GuardTests(unittest.TestCase):
 
     def app(self, **options):
         signin = SignIn("https://whoknows.test", b"s" * 32, env=ENV, fetch=FakeProviders())
-        return App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: Source("x", []),
-                   now=self.clock, **options)
+        app = App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: Source("x", []),
+                  now=self.clock, **options)
+        self.addCleanup(app.close)
+        return app
 
     def test_too_many_new_teams_is_a_429_that_wears_off(self):
         maya = Browser(self.app())
