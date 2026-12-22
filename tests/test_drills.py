@@ -82,6 +82,27 @@ class DrillCase(unittest.TestCase):
         self.assertIn("database is locked", self.log.getvalue())
         self.assertEqual(self.ask().status, 200)
 
+    def test_everyone_arrives_in_the_same_second(self):
+        server = serve(self.app, port=0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        ready, answered = threading.Barrier(60), []
+
+        def arrive():
+            ready.wait()
+            with contextlib.suppress(OSError):
+                with opener.open(f"http://127.0.0.1:{server.server_address[1]}/api/health", timeout=10) as r:
+                    answered.append(r.status)
+
+        people = [threading.Thread(target=arrive) for _ in range(60)]
+        for p in people:
+            p.start()
+        for p in people:
+            p.join()
+        self.assertEqual(answered, [200] * 60)
+
     def test_the_ai_is_down_or_slow_to_fail(self):
         def down(question, quotes):
             raise TimeoutError("api.anthropic.com timed out")

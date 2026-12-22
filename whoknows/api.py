@@ -1037,16 +1037,22 @@ def serve(app: App, host: str = "127.0.0.1", port: int = 8400) -> ThreadingHTTPS
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.end_headers()
-            if self.command != "HEAD":
-                self.wfile.write(data)
+            try:
+                self.end_headers()
+                if self.command != "HEAD":
+                    self.wfile.write(data)
+            except ConnectionError:
+                self.close_connection = True  # they closed the tab; nothing to say and no one to say it to
 
         do_GET = do_POST = do_DELETE = do_HEAD = do_OPTIONS = _go
 
         def log_message(self, fmt, *args):
             pass  # no request log: URLs carry sign-in codes
 
-    return ThreadingHTTPServer((host, port), Handler)
+    class Server(ThreadingHTTPServer):
+        request_queue_size = 128  # Python's own is 5: a whole team asking in the same second got dropped connections
+
+    return Server((host, port), Handler)
 
 
 def main() -> int:

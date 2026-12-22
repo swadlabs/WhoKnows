@@ -47,5 +47,5 @@ Newest first.
 |---|---|---|---|
 | 2026-12-22 | `tools/smoke.py` with the real `swadlabs/WhoKnows` repo | local server | Passed. First question 3.5 s, second 0.03 s |
 | 2026-12-22 | `tools/webapp_check.py` at 1440 and 390, with axe | local server | Passed, after fixing the contrast of error messages |
-| 2026-12-22 | Load: 5 teams of 6 on two real repos, a question from each person every 2 s for 40 s, repos read again halfway | local server, 2 cores | No errors. Median 0.06 to 0.09 s, p95 under 2 s, 432 MB |
+| 2026-12-22 | Load: 5 teams of 6 on two real repos, a question from each person every 2 s for 40 s, repos read again halfway | local server, 2 cores | No errors. Median under 0.1 s, p95 about 2 s (each person's first question), 475 MB. An earlier run dropped 1 connection in 560, which is how the 5-connection queue was found |
 | 2026-12-22 | Backup, list, check and restore | a local S3 server | Passed |
