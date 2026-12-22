@@ -558,18 +558,17 @@ function Ask({ id, info, onAsked }: { id: string; info: TeamInfo; onAsked: () =>
 }
 
 function Result({ answer }: { answer: Answer }) {
-  const no = answer.asked - answer.know;
   return (
     <div className={s.stack} aria-live="polite">
-      <p className={s.mono}>
-        Asked {answer.asked} agent{answer.asked === 1 ? "" : "s"} at once. {answer.know} know{no ? `, ${no} said no` : ""}. People notified:{" "}
-        {answer.notified}.
-      </p>
-      {answer.who.length === 0 ? (
-        <p className={s.lede}>Nobody&apos;s agent knows of anyone working on that yet.</p>
-      ) : (
+      <div className={s.stackTight}>
+        <h2 className={s.h2}>{answer.headline}</h2>
+        <p className={s.mono}>
+          Asked {answer.asked} agent{answer.asked === 1 ? "" : "s"} at once. People notified: {answer.notified}.
+        </p>
+      </div>
+      {answer.who.length > 0 && (
         <div className={s.card}>
-          <span className={s.kick}>Who knows</span>
+          <span className={s.kick}>{answer.sure === "guess" ? "Closest" : "Why them"}</span>
           {answer.who.map((w, i) => (
             <div key={w.person} className={s.person}>
               <span className={s.personName}>

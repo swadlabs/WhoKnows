@@ -17,6 +17,7 @@ Where to look for what:
 | GitHub slow, down, or no longer letting us in | `tests/test_reading.py` |
 | Disk full, database locked, AI down, Slack or email down, a restart halfway | `tests/test_drills.py` |
 | Backups made, read back, restored, kept two weeks | `tests/test_backup.py` |
+| Who gets named and how sure it says it is, and on real repos: how often that's right | `tests/test_ranking.py`, `tools/eval_routing.py` ([routing.md](routing.md)) |
 | Private files, keys and held quotes staying put | `tests/test_gate_leaks.py`, `tests/test_members.py` |
 
 ## On staging

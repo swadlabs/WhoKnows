@@ -28,7 +28,7 @@ from datetime import datetime, timezone
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from . import search
+from . import ranking, search
 from .agent import PersonalAgent
 from .cards import RANK, Card, Claim, when_words
 from .network import Network
@@ -46,6 +46,7 @@ right wrong break broke broken thing write wrote written why who what know knows
 GENERIC = _GENERIC | {search.stem(w) for w in _GENERIC}
 SKIP = re.compile(r"(?i)(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|cargo\.lock|go\.sum)$"
                   r"|\.(png|jpe?g|gif|svg|ico|webp|zip|gz|woff2?|ttf|min\.js|map|lock)$")
+BESIDES = re.compile(r"(?i)(^|/)(tests?|docs?|__tests__|\.github)/|\.(md|rst|txt|lock)$|(^|/)test_|[._]test\.")
 BOT = re.compile(r"(?i)\[bot\]|dependabot|github-actions|pre-commit-ci|renovate|^noreply@github\.com$")
 CODEOWNERS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
 TRAILER = re.compile(r"(?im)^\s*(co-authored-by|signed-off-by|reviewed-by|acked-by|reported-by|tested-by):.*$")
@@ -212,7 +213,7 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
         k = key_of[c["email"]]
         if k not in keep:
             continue
-        said = frozenset(search.terms(c["subject"] + " " + c["body"][:400]) - GENERIC - common)
+        said = frozenset(ranking.words(c["subject"] + " " + c["body"][:600]) - GENERIC - common)
         for f in c["files"]:
             more = times[(k, f)] - 1
             tail = f" (one of {more + 1} changes they made to it)" if more else ""
@@ -232,9 +233,11 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
                 return pid[k]
         return None
 
+    owned = defaultdict(list)
     for pattern, handle in source.codeowners():
         who = person_for(handle)
         if who:
+            owned[who].append(pattern)
             for f in part_terms:
                 if owns(pattern, f):
                     cards[who].claims.append(RepoClaim(f, "owner", f"is a code owner of {f} (CODEOWNERS: {pattern})",
@@ -249,13 +252,15 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
             pair = (key_of[c["email"]], f)
             latest[pair] = max(latest.get(pair, 0), c["at"])
     read = source.files(newest_files(commits)) if read_files and hasattr(source, "files") else {}
-    texts = {pid[k]: {} for k in order}
+    texts, wrote = {pid[k]: {} for k in order}, {pid[k]: [] for k in order}
+    changes = Counter(f for c in commits for f in c["files"])
     for f, text in read.items():
         best = max((k for k in order if times[(k, f)]), key=lambda k: (times[(k, f)], latest[(k, f)]), default=None)
         if best is None:
             continue
         texts[pid[best]][f] = text
         words = frozenset(search.terms(text) - GENERIC - common)
+        wrote[pid[best]].append((words, times[(best, f)] / changes[f]))
         why = f"made most of the changes to {f}"
         cards[pid[best]].claims.append(RepoClaim(f, "touched", why, latest[(best, f)], part_terms[f] | words, bare=why,
                                                  from_file=True))
@@ -264,8 +269,26 @@ def build_team(repo, days: int = 1825, top: int = 60, now: float | None = None, 
                "policy": {"auto": ["notes/*", "files/*"]}, "emails": sorted(emails[k])} for k in order]
     notes = {pid[k]: [c for c in commits if key_of[c["email"]] == k] for k in order}
     return {"repo": source.name, "people": people, "parts": parts, "part_terms": part_terms, "common": common,
-            "cards": cards,
+            "cards": cards, "owned": owned, "wrote": wrote,
             "notes": notes, "texts": texts, "commits": len(commits), "days": days}
+
+
+def rank_with(infos: list[dict], who, now: float) -> ranking.Ranking:
+    """What everyone's words are, across a team's repos (each one's build_team). `who(info, person)` is the id a
+    contributor has on this team, or None for someone who isn't on it: none of their history counts."""
+    r = ranking.Ranking(now, GENERIC.union(*(info["common"] for info in infos)))
+    for info in infos:
+        for person in info["people"]:
+            pid = who(info, person)
+            if pid is None:
+                continue
+            for c in info["notes"][person["id"]]:
+                r.commit(pid, c)
+            for terms, share in info["wrote"][person["id"]]:
+                r.text(pid, terms, share)
+            for pattern in info["owned"].get(person["id"], ()):
+                r.owns(pid, pattern)
+    return r
 
 
 # ----------------------------------------------------------------- agents
@@ -288,26 +311,32 @@ class RepoAgent(PersonalAgent):
         return super().on_question({**body, "question": self.search_words(body.get("question", ""))}, sender)
 
     def on_who_knows(self, body, sender):
-        want = search.terms(body.get("question", "")) - GENERIC - self.net.common_words
-        if not want:
+        """How well the question fits what my person has worked on (ranking.py), and the one thing that shows it best."""
+        rank = self.net.ranking
+        want = rank.about(body.get("question", ""))
+        weight = rank.weigh(self.id, want)
+        if not weight["found"]:
             return {"answer": "no"}
-        need = 1 if len(want) <= 3 else 2
+        worth = {w: rank.rarity(w) for w in want}
         paths = self.net.part_terms
         best = None
         for claim in self.card.claims:
-            score = len(want & claim.terms)
-            if score >= need:
-                # Among equally good claims, prefer the file whose own name matches (sessions.py over CHANGES.rst),
-                # then a commit, which says what they did, over a file they made most of the changes to.
-                key = (score, len(want & paths.get(claim.part, frozenset())), not getattr(claim, "from_file", False),
-                       RANK[claim.level], claim.when)
+            shared = worth.keys() & claim.terms
+            if shared:
+                # A long file has most words in it somewhere, so having made most of a file's changes shows less
+                # than a commit that says so. Then the file whose own name matches (sessions.py over CHANGES.rst),
+                # then the thing itself over its tests and docs.
+                key = (sum(worth[w] for w in shared) * (0.5 if claim.from_file else 1),
+                       sum(worth[w] for w in shared & paths.get(claim.part, frozenset())),
+                       not BESIDES.search(claim.part), RANK[claim.level], claim.when)
                 if best is None or key > best[0]:
                     best = (key, claim)
         if not best:
             return {"answer": "no"}
-        (score, _, _, _, when), claim = best
-        why = claim.why if self.open_to(sender) else (getattr(claim, "bare", "") or claim.why)
-        return {"answer": claim.level, "part": claim.part, "why": why, "match": score, "when": when}
+        claim = best[1]
+        why = claim.why if self.open_to(sender) else (claim.bare or claim.why)
+        return {"answer": claim.level, "part": claim.part, "why": why, "when": claim.when,
+                "score": weight["score"], "cover": weight["cover"]}
 
     def open_to(self, sender: str) -> bool:
         """Whether my person's notes may be quoted to sender without asking them first."""
@@ -351,6 +380,7 @@ class RepoTeam:
         self.net = Network(team)
         self.net.part_terms = self.info["part_terms"]
         self.net.common_words = frozenset(self.info["common"])
+        self.net.ranking = rank_with([self.info], lambda info, person: person["id"], time.time() if now is None else now)
         for person in self.info["people"]:
             ws_root = root / person["id"]
             (ws_root / "notes").mkdir(parents=True, exist_ok=True)
@@ -374,22 +404,26 @@ class RepoTeam:
 
 
 def ask_from(net, asker, question: str, show: int = 5, quote_from: int = 3) -> dict:
-    """One agent asks the rest of its network: who knows, ranked, and what the top people wrote about it."""
+    """One agent asks the rest of its network: who most likely knows, how sure that is, and what they wrote about it."""
     start = len(net.steps)
-    hits = asker.find_who_knows(question)
-    hits.sort(key=lambda h: (-h[1].get("match", 0), -RANK[h[1]["answer"]], -h[1].get("when", 0)))
-    if hits:  # keep the people who match nearly as well as the best one
-        top = hits[0][1].get("match", 0)
-        hits = [h for h in hits if h[1].get("match", 0) >= max(1, top - 1)]
-    asker.last_hits = [pid for pid, _ in hits]
-    quotes = asker.ask_question(question, people=asker.last_hits[:quote_from]) if hits else []
+    replies = {other: net.send(asker.id, other, "who_knows", {"question": question}) for other in net.others(asker.id)}
+    replies = {pid: r for pid, r in replies.items() if r.get("answer") in RANK}
+    # The asker isn't named, but their own work counts: if it's mostly theirs, nobody else is a sure thing.
+    want = net.ranking.about(question)
+    mine = net.ranking.weigh(asker.id, want) if isinstance(asker, RepoAgent) else None
+    sure, named = ranking.decide(replies, mine, len(want))
+    hits = [(pid, replies[pid]) for pid in named]
+    asker.last_hits = named
+    quotes = asker.ask_question(question, people=named[:quote_from]) if hits else []
     steps = net.steps[start:]
     notified = {s["person"] for s in steps if s["type"] in ("phone", "decision") and s["person"] != asker.id}
     asked = sum(1 for s in steps if s["type"] == "msg" and s["kind"] == "who_knows")
     return {
         "question": question,
         "asked": asked,
-        "know": len(hits),
+        "know": len(hits) if sure in ("knows", "likely") else 0,
+        "sure": sure,
+        "headline": ranking.headline(sure, [net.name(pid) for pid in named], ranking.yours(replies, mine)),
         "who": [{"person": net.name(pid), "level": r["answer"], "why": r["why"]} for pid, r in hits[:show]],
         "quotes": [{"person": net.name(pid), "text": " ".join(q["text"].split()), "from": source_of(q["path"])}
                    for pid, q in quotes][:quote_from],
@@ -403,8 +437,8 @@ def ask_from(net, asker, question: str, show: int = 5, quote_from: int = 3) -> d
 
 def render(result: dict) -> str:
     lines = [f"> {result['question']}",
-             f"  Asked {result['asked']} agents at once. {result['know']} know, "
-             f"{result['asked'] - result['know']} said no. People notified: {result['notified']}."]
+             f"  Asked {result['asked']} agents at once. People notified: {result['notified']}.",
+             f"  {result['headline']}"]
     for n, w in enumerate(result["who"], 1):
         lines.append(f"  {n}. {w['person']} {w['why']}")
     if result["quotes"]:

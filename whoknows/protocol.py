@@ -146,7 +146,7 @@ REQUESTS: dict[str, tuple[dict, dict]] = {
 # replies differ by outcome (an answer, "asleep", "queued", ...).
 REPLIES: dict[str, dict] = {
     "who_knows":     {"answer": name, "part": name, "why": text(), "status": text(NAME),
-                      "match": integer(0, 1000), "when": number()},
+                      "score": number(), "cover": number(0, 1.001), "when": number()},
     "question":      {"answers": list_of(answer_quote), "mentions": list_of(mention), "handed": boolean, "eta": eta},
     "fetch":         {"shared": files, "mentions": list_of(mention)},
     "share_request": {"shared": files, "status": status, "owner": name, "eta": eta},

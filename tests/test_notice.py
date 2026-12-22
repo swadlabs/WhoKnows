@@ -71,7 +71,8 @@ class NoticeTests(unittest.TestCase):
 
 
 class ChatTests(unittest.TestCase):
-    RESULT = {"asked": 2, "know": 0, "who": [], "quotes": [], "notified": 0, "waiting": [],
+    RESULT = {"asked": 2, "know": 0, "who": [],
+                  "sure": "nobody", "headline": "Nobody's agent knows of anyone working on that yet.", "quotes": [], "notified": 0, "waiting": [],
               "notice": notice(start_after(0), {})}
 
     def test_slack_shows_it_under_the_answer_with_the_link(self):

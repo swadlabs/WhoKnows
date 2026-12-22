@@ -96,13 +96,12 @@ def _plain(text: str) -> str:
 def answer_blocks(result: dict) -> list[dict]:
     """What came back from asking, as Slack blocks: who knows, what they wrote, who you're waiting on."""
     blocks = [{"type": "context", "elements": [{"type": "mrkdwn", "text": _plain(
-        f"Asked {result['asked']} agent{'s' if result['asked'] != 1 else ''} at once. {result['know']} know. "
-        f"People notified: {result['notified']}.")}]}]
-    if not result["who"]:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "Nobody's agent knows of anyone working on that yet."}})
-    else:
+        f"Asked {result['asked']} agent{'s' if result['asked'] != 1 else ''} at once. "
+        f"People notified: {result['notified']}.")}]},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{_plain(result['headline'])}*"}}]
+    if result["who"]:
         lines = [f"{n}. *{_plain(w['person'])}* {_plain(w['why'])}" for n, w in enumerate(result["who"], 1)]
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "*Who knows*\n" + "\n".join(lines)}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}})
     if result.get("summary"):
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*In short*\n{_plain(result['summary'])}"}})
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":

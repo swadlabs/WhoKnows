@@ -182,7 +182,7 @@ Someone around answers within 15 minutes, and someone away 15 minutes after they
 
 ## Try it on a real repo
 
-The demo runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, any CODEOWNERS lines that name them, and the text of the files they made most of the changes to (PDFs and Word files too, with `pypdf` installed for PDFs). Ask who knows something: every agent checks its own person's history and files, the ones who know answer with one line of why, and they quote the passage that answers it, from a commit message or a file, naming where it came from. Files that look like keys are never read, and a file with a key in it is never quoted. Nobody is notified.
+The demo runs on a made-up team. This runs on a real one. Point WhoKnows at any git repository and every recent contributor gets an agent that knows only their own commits, any CODEOWNERS lines that name them, and the text of the files they made most of the changes to (PDFs and Word files too, with `pypdf` installed for PDFs). Ask who knows something: every agent checks how well the question fits its own person's history and files, and the answer says who most likely knows and how sure it is, with one line of why. They quote the passage that answers it, from a commit message or a file, naming where it came from. Files that look like keys are never read, and a file with a key in it is never quoted. Nobody is notified.
 
 ```sh
 git clone https://github.com/pallets/flask
@@ -198,19 +198,15 @@ python3 -m whoknows.repo github:pallets/flask "who knows the session cookie code
 Real output, Flask at commit 49943b5a:
 
 ```
-WhoKnows on flask: 60 people with an agent, 211 files, 576 commits from the last 1825 days.
+WhoKnows on flask: 60 people with an agent, 212 files, 576 commits from the last 1825 days.
 
 > who knows the session cookie code?
-  Asked 60 agents at once. 7 know, 53 said no. People notified: 0.
+  Asked 60 agents at once. People notified: 0.
+  David Lord knows this.
   1. David Lord changed src/flask/sessions.py in June 2024: add SESSION_COOKIE_PARTITIONED config (one of 21 changes they made to it)
-  2. Éloi Rivard changed docs/config.rst in April 2024: document caveats on SESSION_COOKIE_DOMAIN
-  3. lkk7 changed src/flask/testing.py in July: Fix IPv6 session transactions
-  4. ADITYA SAH made most of the changes to docs/patterns/javascript.rst
-  5. James Addison changed src/flask/sessions.py in March 2025: secret key rotation: fix key list ordering
   What they wrote, quoted from their own commit messages and files:
   - David Lord (docs/web-security.rst): "app.config.update( SESSION_COOKIE_SECURE=True, SESSION_COOKIE_HTTPONLY=True,"
   - David Lord (tests/test_basic.py): "APPLICATION_ROOT="/test", SESSION_COOKIE_DOMAIN=".example.com", SESSION_COOKIE_HTTPONLY=False,"
-  - Éloi Rivard (their commit messages): "document caveats on SESSION_COOKIE_DOMAIN (commit 4a1766c2, 2024-04-15) Changing this value might result in browsers with several competing session cookies. In that situation there is no guarantee of which one will be sent first, and be used as the"
 ```
 
 <details>
@@ -218,19 +214,17 @@ WhoKnows on flask: 60 people with an agent, 211 files, 576 commits from the last
 
 ```
 > why do blueprints need unique names?
-  Asked 60 agents at once. 3 know, 57 said no. People notified: 0.
-  1. David Lord made most of the changes to tests/test_blueprints.py
-  2. pgjones made most of the changes to src/flask/sansio/blueprints.py
-  3. kotvkvante made most of the changes to docs/patterns/appfactories.rst
+  Asked 60 agents at once. People notified: 0.
+  David Lord knows this.
+  1. David Lord changed src/flask/blueprints.py in November 2021: same blueprint cannot be registered with same name (one of 16 changes they made to it)
   What they wrote, quoted from their own commit messages and files:
   - David Lord (tests/test_blueprints.py): "def test_unique_blueprint_names(app, client) -> None: bp = flask.Blueprint("bp", __name__) bp2 = flask.Blueprint("bp", __name__)"
   - David Lord (docs/signals.rst): "The name for the signal here makes it unique and also simplifies debugging. You can access the name of the signal with the :attr:`~blinker.base.NamedSignal.name` attribute."
-  - pgjones (src/flask/sansio/blueprints.py): "f"The name '{self_name}' is already registered for" f" {bp_desc} blueprint{existing_at}. Use 'name=' to" f" provide a unique name.""
 ```
 
 </details>
 
-It matches the words in file paths, commit messages and files, so it finds what people wrote down, not what they know but never committed. Words that appear in most paths, like the package's own name, are ignored, and so are words like "code" and "fix" that say nothing about which part a question is about.
+It weighs the words in file paths, commit messages and files, so it finds what people wrote down, not what they know but never committed. On questions made from real later commits in 15 repos, the first name is right about 6 times in 10, and 8 in 10 when it says someone "knows this". [docs/routing.md](docs/routing.md) has the numbers, including where simply naming the busiest person does as well. Words that appear in most paths, like the package's own name, are ignored, and so are words like "code" and "fix" that say nothing about which part a question is about.
 
 ## Run it yourself
 
@@ -363,6 +357,7 @@ The tests cover:
 - every one of the 48 story branches: nothing private crosses, nobody is interrupted, runs are identical
 - the rogue agent, and approvals that expire when a file changes
 - the benchmark
+- who gets named, and how sure the answer says it is
 - real repos: bots left out, CODEOWNERS, no email addresses in quotes
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
@@ -454,6 +449,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/files.py` | Which repo files are read, and the text in them (PDFs and Word files too) |
 | `whoknows/summary.py` | The optional short answer written by AI from what was shared |
 | `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
+| `whoknows/ranking.py` | Who most likely knows, and how sure to be; measured by `tools/eval_routing.py` |
 | `whoknows/clones.py`, `whoknows/reading.py` | Reading a team's repos through small git clones, in the background, so no question waits on GitHub |
 | `whoknows/backup.py` | A nightly encrypted copy of the accounts database in a bucket, and restoring it |
 | `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |

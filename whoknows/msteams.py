@@ -171,10 +171,9 @@ def settings_card(sharing: dict, notes: str, busy_text: str) -> dict:
 def answer_card(question: str, result: dict, now: float | None = None) -> dict:
     """What came back from asking: who knows, what they wrote, who you're waiting on."""
     body = [_rich(_bold(f"“{question}”")),
-            _rich(f"Asked {result['asked']} agent{'s' if result['asked'] != 1 else ''} at once. {result['know']} know. "
+            _rich(f"Asked {result['asked']} agent{'s' if result['asked'] != 1 else ''} at once. "
                   f"People notified: {result['notified']}.", isSubtle=True)]
-    if not result["who"]:
-        body.append(_rich("Nobody's agent knows of anyone working on that yet."))
+    body.append(_rich(_bold(result["headline"])))
     for n, w in enumerate(result["who"], 1):
         body.append(_rich(f"{n}. ", _bold(w["person"]), " ", w["why"]))
     if result.get("summary"):

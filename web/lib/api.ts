@@ -25,6 +25,8 @@ export type Answer = {
   question: string;
   asked: number;
   know: number;
+  sure: "knows" | "likely" | "guess" | "nobody"; // how sure the answer is, and the same in words
+  headline: string;
   who: { person: string; level: string; why: string }[];
   quotes: { person: string; text: string; from?: string }[];
   summary?: string; // written by AI from the quotes, when the server has it on
