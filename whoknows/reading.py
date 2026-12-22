@@ -97,6 +97,7 @@ class Reader:
         self._entries: dict[tuple, Entry] = {}
         self._pool = ThreadPoolExecutor(workers, thread_name_prefix="reading")
         self._done = threading.Condition()
+        self._working = 0  # reads and what follows from them (remaking agents), queued or running
 
     def want(self, key: tuple, make, files: bool = True) -> None:
         """This repo is needed. Reads it in the background if it's time to."""
@@ -111,6 +112,7 @@ class Reader:
             e.busy, e.files = True, files
             if e.rev <= 0:
                 e.error = ""  # nothing to fall back on, so whoever's asking waits to hear how this try goes
+            self._working += 1
         self._pool.submit(self._read, key, e)
 
     def again(self, ref: str) -> None:
@@ -119,48 +121,50 @@ class Reader:
             entries = [(k, e) for k, e in self._entries.items() if k[-1] == ref.lower() and not e.busy and e.make]
             for _, e in entries:
                 e.busy = True
+            self._working += len(entries)
         for key, e in entries:
             self._pool.submit(self._read, key, e)
 
     def soon(self, work) -> None:
         """Do something else on a reading thread."""
-        def run():
-            try:
-                work()
-            except Exception as problem:
-                print(f"Getting a team's agents ready failed: {type(problem).__name__}: {problem}", file=sys.stderr)
-        self._pool.submit(run)
+        with self._done:
+            self._working += 1
+        self._pool.submit(self._follow_up, work)
+
+    def _follow_up(self, work) -> None:
+        try:
+            work()
+        except Exception as problem:
+            print(f"Updating a team's agents failed: {type(problem).__name__}: {problem}", file=sys.stderr)
+        with self._done:
+            self._working -= 1
+            self._done.notify_all()
 
     def _read(self, key: tuple, e: Entry) -> None:
-        changed, error = False, ""
+        rev, error, gone = e.rev, "", False
         try:
-            changed = self._read_once(e)
+            if self._read_once(e):
+                rev = abs(e.rev) + 1
         except Gone as problem:
-            error = str(problem)
-            changed = e.rev > 0
-            with e.lock:
-                e.source = None
-                if changed:
-                    e.rev = -e.rev - 1  # below 0: there was a reading, and it's been deleted
-                shutil.rmtree(e.folder, ignore_errors=True)
+            error, gone = str(problem), True
         except SourceError as problem:
             error = str(problem)
         except Exception as problem:  # a bug or a full disk: say so in the log, and keep the last good reading
             print(f"Reading a repo failed: {type(problem).__name__}: {problem}", file=sys.stderr)
             error = "something went wrong on our side while reading it"
-        with self._done:
-            e.error, e.tried = error, self.now()
+        if gone:
+            e.source = None
+            with e.lock:
+                shutil.rmtree(e.folder, ignore_errors=True)
+            if rev > 0:
+                rev = -rev - 1  # below 0: there was a reading, and it's been deleted
+        with self._done:  # all at once, so nobody sees a repo that's gone but not why
+            changed = rev != e.rev
+            e.busy, e.rev, e.error, e.tried = False, rev, error, self.now()
             if not error:
                 e.at = e.tried
             self._done.notify_all()
-        if changed:
-            try:
-                self.changed(key)
-            except Exception as problem:
-                print(f"Updating a team's agents failed: {type(problem).__name__}: {problem}", file=sys.stderr)
-        with self._done:
-            e.busy = False
-            self._done.notify_all()
+        self._follow_up(lambda: self.changed(key) if changed else None)
 
     def _read_once(self, e: Entry) -> bool:
         source = e.make(e.folder, e.source)
@@ -172,7 +176,7 @@ class Reader:
         with e.lock:
             e.folder.mkdir(parents=True, exist_ok=True)
             snapshot.save(e.folder / "snapshot.json")
-            e.rev, e.read_files = abs(e.rev) + 1, e.files
+            e.read_files = e.files
         return True
 
     # -------------------------------------------------------- what's been read
@@ -198,7 +202,8 @@ class Reader:
         if e is None:
             return None
         with e.lock:
-            return Snapshot.load(e.folder / "snapshot.json") if e.rev > 0 else None
+            path = e.folder / "snapshot.json"
+            return Snapshot.load(path) if path.exists() else None  # it may have been deleted a moment ago
 
     def wait(self, keys: list, seconds: float) -> None:
         """Until each of these has been read or has failed, or the time is up."""
@@ -207,9 +212,9 @@ class Reader:
             self._done.wait_for(lambda: not any(e.busy and e.rev <= 0 and not e.error for e in entries), seconds)
 
     def settle(self, seconds: float = 30) -> None:
-        """Until nothing is being read. For tests and scripts."""
+        """Until nothing is being read, and what follows from it is done. For tests and scripts."""
         with self._done:
-            self._done.wait_for(lambda: not any(e.busy for e in self._entries.values()), seconds)
+            self._done.wait_for(lambda: not self._working, seconds)
 
     def keep_only(self, keys: set, unused_for: float) -> None:
         """Delete what no team has connected anymore, and what nobody has asked about for a while."""
