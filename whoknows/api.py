@@ -112,6 +112,7 @@ from pathlib import Path
 
 from .accounts import AccountError, Accounts
 from .auth import SignIn, SignInError
+from .backup import BackupError, from_env as backups_from_env
 from .clones import Clone, git_ready
 from .members import Closed, MemberTeam
 from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
@@ -221,7 +222,7 @@ class App:
                  limits: Limits | None = None, allow: set | None = None, web: str | None = None,
                  mailer=None, background: bool = True, slack_env: dict | None = None, slack_fetch=None,
                  app_url: str | None = None, gh_app_env: dict | None = None, gh_app_fetch=None,
-                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None, summarize=None, reading_folder=None):
+                 teams_env: dict | None = None, teams_fetch=None, oauth_fetch=None, summarize=None, reading_folder=None, backups=None):
         self.accounts = accounts
         self.signin = signin
         self.base_url = base_url.rstrip("/")
@@ -244,6 +245,7 @@ class App:
         self.oauth = OAuthServer(self, fetch_document=oauth_fetch)
         self.mcp = McpServer(self)
         self._handoffs: dict[str, tuple] = {}  # one-time code -> (session token, good until)
+        self.backups = backups  # backup.py: a copy of the database elsewhere, every night; None when it isn't set up
         self.clone = git_ready()  # without git, repos are read through GitHub's API, a few hundred commits at most
         self.reader = Reader(reading_folder, now=now, changed=self._read_again)  # what's in each connected repo (reading.py)
         self._built: dict[str, tuple] = {}   # team id -> (made from: the team's version and each repo's reading, when, MemberTeam)
@@ -338,7 +340,7 @@ class App:
 
     def _route(self, method, path, query, headers, data) -> Reply:
         if path == "/api/health":
-            return _json(200, {"ok": True})
+            return _json(200, {"ok": True, **({"backup": "late" if self.backups.late() else "ok"} if self.backups else {})})
         if path == "/api/signin" and method == "GET":
             return _json(200, {"providers": self.signin.available()})
         m = re.fullmatch(r"/auth/(github|google|microsoft)/(start|callback)", path)
@@ -1040,10 +1042,15 @@ def main() -> int:
         print(e, file=sys.stderr)
         return 1
     allow = allow_list(os.environ.get("WHOKNOWS_ALLOW"))
+    try:
+        backups = backups_from_env()
+    except BackupError as e:  # half set up would look like it's on until the day it's needed
+        print(f"Can't start: {e}.", file=sys.stderr)
+        return 1
     mailer = mailer_from_env()
     app = App(accounts, signin, base, allow=allow, web=web, mailer=mailer, slack_env=dict(os.environ),
               app_url=os.environ.get("WHOKNOWS_APP_URL"), gh_app_env=dict(os.environ), teams_env=dict(os.environ),
-              summarize=summarizer_from_env(), reading_folder=Path(tempfile.gettempdir()) / "whoknows-api")
+              summarize=summarizer_from_env(), reading_folder=Path(tempfile.gettempdir()) / "whoknows-api", backups=backups)
     host, port = os.environ.get("WHOKNOWS_HOST", "127.0.0.1"), int(os.environ.get("PORT", "8400"))
     server = serve(app, host, port)
     for team_id in accounts.connected():  # read everyone's repos now, so nobody's first question after a restart waits
@@ -1054,7 +1061,8 @@ def main() -> int:
           f"{f' Web app: {web}.' if web else ''}"
           f"{' Emails go through Resend.' if not isinstance(mailer, LogMailer) else ' Emails go to this log (no RESEND_API_KEY).'}"
           f"{' Slack is on.' if app.slack.on else ''}{' Microsoft Teams is on.' if app.teams.on else ''}"
-          f"{' Private repos are on (GitHub App).' if app.gh_app.on else ''}")
+          f"{' Private repos are on (GitHub App).' if app.gh_app.on else ''}"
+          f"{' The database is backed up every night.' if backups else ' The database is NOT backed up (docs/hosting.md, Backups).'}")
 
     def ticking():  # digests for people who were busy and are free now
         while True:
@@ -1063,6 +1071,11 @@ def main() -> int:
                 app.tick()
             except Exception as e:  # keep ticking; the log says what broke
                 print(f"tick failed: {type(e).__name__}: {e}", file=sys.stderr)
+            try:
+                if backups and (made := backups.tick(accounts.copy_to)):
+                    print(f"Backed up the database: {made}")
+            except Exception as e:
+                print(f"BACKUP FAILED, trying again in an hour: {e}", file=sys.stderr)
 
     threading.Thread(target=ticking, daemon=True).start()
     try:

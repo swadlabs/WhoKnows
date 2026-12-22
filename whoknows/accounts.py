@@ -136,6 +136,15 @@ class Accounts:
         with self._lock:  # closing under a query that's running on another thread crashes Python itself
             self.db.close()
 
+    def copy_to(self, path) -> None:
+        """A copy of the whole database as it is this moment, for backup.py. Safe while the server is busy."""
+        copy = sqlite3.connect(str(path))
+        try:
+            with self._lock:
+                self.db.backup(copy)
+        finally:
+            copy.close()
+
     def _do(self, sql: str, args=()):
         with self._lock:
             cur = self.db.execute(sql, args)

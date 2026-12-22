@@ -178,6 +178,49 @@ invites and which repos are connected. The clones are in the container's own
 temporary folder, not on the volume, so no repo's history is in a backup. Agents are rebuilt from the connected repos, so
 they need no backup.
 
-Turn on backups in the service's **Backups** tab: pick a schedule (daily is
-plenty) and Railway keeps snapshots of the volume that you can restore from
-the same tab.
+Without a backup, losing the volume loses all of it. There are two kinds, and
+the first one matters more, because Railway's snapshots go away with the
+volume they're of.
+
+**A nightly copy in a bucket.** The server copies the database, encrypts it
+with a key made from `WHOKNOWS_SECRET`, uploads it, and reads it back to make
+sure. Copies are kept 14 days. With Cloudflare R2:
+
+1. In the Cloudflare dashboard, open **R2** and create a bucket named
+   `whoknows-backups`. Leave public access off. Check the free tier's current
+   limits when you sign up; this is a few MB.
+2. **Manage R2 API tokens → Create**: permission **Object Read & Write**, for
+   that bucket only. You get an access key ID and a secret, shown once.
+3. In Railway's **Variables**, add:
+
+   | Variable | Value |
+   |---|---|
+   | `WHOKNOWS_BACKUP_URL` | `https://<account id>.r2.cloudflarestorage.com` |
+   | `WHOKNOWS_BACKUP_BUCKET` | `whoknows-backups` |
+   | `WHOKNOWS_BACKUP_KEY_ID` | from step 2 |
+   | `WHOKNOWS_BACKUP_KEY_SECRET` | from step 2 |
+
+4. **Save `WHOKNOWS_SECRET` in a password manager.** Nothing opens a backup
+   without it, and if the server is lost, so is its copy.
+5. In `web/lib/legal.ts`, set `backupDays` to `"14"` and `updated` to today.
+   The privacy page says there are no backups until you do.
+
+The log says `Backed up the database` within a minute or two of the deploy.
+`/api/health` then has `"backup": "ok"`, or `"late"` when the newest copy is
+more than 36 hours old.
+
+**Try a restore before you need one.** From a machine with the same five
+variables set (`WHOKNOWS_SECRET` too):
+
+```bash
+python3 -m whoknows.backup check                  # opens the newest copy and counts what's in it
+python3 -m whoknows.backup list
+python3 -m whoknows.backup restore restored.db    # never writes over a file that exists
+```
+
+To put one back for real: stop the service, restore to a new file on the
+volume, set `WHOKNOWS_ACCOUNTS_DB` to it, and start again. Anyone who deleted
+their account after that copy was made is in it again, so delete them again.
+
+**Railway's snapshots.** In the service's **Backups** tab, pick a daily
+schedule if your plan offers it. They're quick to go back to after a mistake.
