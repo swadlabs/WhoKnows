@@ -137,8 +137,9 @@ export default function Privacy() {
         <code>.pem</code>), and skips pictures, archives and very big files. It reads a private repo only if an organization installed our
         GitHub App for your team and picked that repo, and then with a read-only key for that one repo that it never stores. It doesn&apos;t
         read your Slack channels or messages. Only people who signed up get an agent; commits and files by anyone else are skipped. What it
-        reads is held in memory and in a temporary folder on the server while your team&apos;s agents run, and is read fresh at most every 15
-        minutes. It is not kept in the database.
+        reads is held in memory and in a temporary folder on the server while your team&apos;s agents run, and is checked for changes at most
+        every 15 minutes. It goes back two years. It is deleted when nobody on your team has used WhoKnows for a day, when the repo is
+        disconnected, or as soon as GitHub says we may no longer read it. It is never in the database or a backup.
       </p>
 
       <h2>Who sees what</h2>

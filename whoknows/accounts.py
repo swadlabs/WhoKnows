@@ -133,7 +133,8 @@ class Accounts:
                          (seal.close(row["bot_token"]), row["slack_team"]))
 
     def close(self) -> None:
-        self.db.close()
+        with self._lock:  # closing under a query that's running on another thread crashes Python itself
+            self.db.close()
 
     def _do(self, sql: str, args=()):
         with self._lock:
@@ -301,6 +302,13 @@ class Accounts:
 
     def connections(self, team_id: str) -> list[dict]:
         return self._all("SELECT id, kind, ref, added_by FROM connections WHERE team_id = ? ORDER BY created", (team_id,))
+
+    def connected(self) -> dict[str, list[dict]]:
+        """Every team's connected repos: {team: [connection, ...]}, with every team in it."""
+        out = {t["id"]: [] for t in self._all("SELECT id FROM teams", ())}
+        for c in self._all("SELECT team_id, id, kind, ref, added_by FROM connections ORDER BY created", ()):
+            out.setdefault(c.pop("team_id"), []).append(c)
+        return out
 
     def disconnect(self, team_id: str, user_id: str, connection_id: str) -> None:
         row = self._one("SELECT added_by FROM connections WHERE id = ? AND team_id = ?", (connection_id, team_id))

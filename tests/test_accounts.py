@@ -6,6 +6,29 @@ from unittest import mock
 from whoknows.accounts import AccountError, Accounts
 
 
+class ClosingTests(unittest.TestCase):
+    def test_closing_while_another_thread_is_asking_is_an_error_not_a_crash(self):
+        import sqlite3
+        import threading
+        for _ in range(20):
+            accounts = Accounts(":memory:")
+
+            def ask():
+                try:
+                    while True:
+                        accounts.connected()
+                except sqlite3.ProgrammingError:
+                    pass
+
+            asking = [threading.Thread(target=ask) for _ in range(3)]
+            for t in asking:
+                t.start()
+            accounts.close()
+            for t in asking:
+                t.join(10)
+                self.assertFalse(t.is_alive())
+
+
 class AccountsTests(unittest.TestCase):
     def setUp(self):
         self.a = Accounts(":memory:")

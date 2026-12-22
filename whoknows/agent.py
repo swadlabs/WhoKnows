@@ -107,6 +107,7 @@ class PersonalAgent:
         self.drafter = drafter
         self.gate = Gate(self.id, workspace, policy)
         self.net = None
+        self._passages: dict[str, tuple] = {}   # my files taken apart for searching (search.answers)
         self.holders: dict[str, set] = {}       # my file -> people whose agents hold a copy
         self.copies: dict[tuple, str] = {}       # (owner, path) -> text I was given
         self.requested: set[tuple] = set()       # (owner, path) changes my person asked for
@@ -272,7 +273,7 @@ class PersonalAgent:
                 quotable[path] = self.ws.read(path)
             elif part_for_path(path, self.parts) in topics:
                 mentions.append({"path": path, "needs": f"{self.first}'s OK"})
-        answers = search.answers(question, quotable, need)[:2]
+        answers = search.answers(question, quotable, need, kept=self._passages)[:2]
         for a in answers:
             self.holders.setdefault(a["path"], set()).add(sender)
             self._receipt(f"answered {self.name(sender)}'s question from your {a['path']}", files=[a["path"]])

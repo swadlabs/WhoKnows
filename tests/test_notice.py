@@ -27,8 +27,7 @@ class NoticeTests(unittest.TestCase):
         self.team, self.team_id = f"/api/teams/{team}", team
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def test_the_web_app_shows_it_until_got_it(self):
@@ -47,7 +46,9 @@ class NoticeTests(unittest.TestCase):
     def test_files_are_read_only_from_the_date_in_the_notice(self):
         before = self.app.team_agents(self.team_id)
         self.assertFalse(any(p.startswith("files/") for a in before.net.agents.values() for p in a.ws.files()))
-        self.clock = self.app.files_from + 16 * 60  # past the date, and past REBUILD_AFTER
+        self.clock = self.app.files_from + 16 * 60  # past the date, and time to read again
+        self.app.team_agents(self.team_id)  # asks for it; answered by the agents there are
+        self.app.reader.settle()
         after = self.app.team_agents(self.team_id)
         self.assertTrue(any(p.startswith("files/") for a in after.net.agents.values() for p in a.ws.files()))
 
@@ -55,6 +56,7 @@ class NoticeTests(unittest.TestCase):
         self.assertGreaterEqual(self.app.files_from - self.clock, 7 * 24 * 3600)
         self.clock += 30 * 24 * 3600  # a restart a month later keeps the same day
         again = App(self.accounts, self.app.signin, "https://whoknows.test", now=lambda: self.clock)
+        self.addCleanup(again.close)
         self.assertEqual(again.files_from, self.app.files_from)
 
     def test_new_words_are_a_new_notice(self):

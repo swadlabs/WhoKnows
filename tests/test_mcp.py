@@ -48,8 +48,7 @@ class McpCase(unittest.TestCase):
         self.maya.cookies["wk_session"] = self.accounts.new_session(self.maya.go("GET", "/api/me").body["user"]["id"])
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def authorize(self, browser=None, client_id=APP_DOC, redirect="https://app.example/callback", **extra):

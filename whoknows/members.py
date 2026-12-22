@@ -28,10 +28,8 @@ rules, since they live beside the commit notes in notes/.
 from __future__ import annotations
 
 import dataclasses
-import tempfile
 import threading
 import time
-from pathlib import Path
 
 from . import search
 from .cards import Card
@@ -39,7 +37,7 @@ from .gate import looks_secret
 from .network import Network
 from .policy import ASK, Policy
 from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team, write_files
-from .workspace import Workspace
+from .workspace import KeptWorkspace
 
 
 SHARE = "share"
@@ -64,11 +62,21 @@ def owner_of(person: dict, members: list[dict]) -> dict | None:
     return None
 
 
+def left_out(result: dict) -> str:
+    """One line on the repos an answer couldn't draw on, for every place an answer is shown. Empty when it had them all."""
+    return " ".join(f"This answer doesn't include {u['repo']}: {u['why']}." for u in result.get("unread", []))
+
+
+class Closed(Exception):
+    """These agents were just replaced by newer ones: ask those."""
+
+
 class MemberTeam:
-    def __init__(self, members: list[dict], sources: list, days: int = 365, now: float | None = None, workdir=None,
+    def __init__(self, members: list[dict], sources: list, days: int = 730, now: float | None = None,
                  files: bool = True):
         self.members = members
         self._lock = threading.Lock()  # the network isn't safe to use from two requests at once
+        self.closed = False
         infos = [build_team(source, days, top=500, now=now, read_files=files) for source in sources]
         several = len(infos) > 1  # then a part is named with its repo, so two repos' README.md stay apart
         cards = {m["id"]: Card(m["id"]) for m in members}
@@ -96,8 +104,6 @@ class MemberTeam:
         self.sources = [info["repo"] for info in infos]
         self.commits = {m["id"]: len(notes[m["id"]]) for m in members}
 
-        self._tmp = tempfile.TemporaryDirectory() if workdir is None else None
-        root = Path(workdir or self._tmp.name)
         people = [{"id": m["id"], "name": m["name"], "role": "", "sleep": [], "policy": _rules_for({})}
                   for m in members]
         team = {"project": {"name": ", ".join(self.sources) or "team"}, "people": people, "parts": parts}
@@ -105,26 +111,29 @@ class MemberTeam:
         self.net.part_terms = part_terms
         self.net.common_words = frozenset(common)
         for person in people:
-            ws_root = root / person["id"]
-            (ws_root / "notes").mkdir(parents=True, exist_ok=True)
-            (ws_root / "notes" / "commits.md").write_text(
-                _notes_text(notes[person["id"]]), encoding="utf-8")
-            write_files(Workspace(ws_root), texts[person["id"]])
-            self.net.add(RepoAgent(person, Workspace(ws_root), Policy.from_dict(person["policy"]),
-                                   cards[person["id"]], team, None))
+            ws = KeptWorkspace()
+            ws.write("notes/commits.md", _notes_text(notes[person["id"]]))
+            write_files(ws, texts[person["id"]])
+            self.net.add(RepoAgent(person, ws, Policy.from_dict(person["policy"]), cards[person["id"]], team, None))
         self.net.start(0)
 
     def ask(self, member_id: str, question: str, show: int = 5, quote_from: int = 3, rules: dict | None = None,
             notes: dict | None = None) -> dict:
         """A member's own agent asks everyone else's, with everyone's notes and sharing rules as they are now."""
-        agent = self.net.agents.get(member_id)
-        if agent is None:
-            raise KeyError(member_id)
         with self._lock:
+            if self.closed:
+                raise Closed()
+            agent = self.net.agents.get(member_id)
+            if agent is None:
+                raise KeyError(member_id)
             self._notes(notes or {})
             self._apply(rules or {})
             result = ask_from(self.net, agent, question, show, quote_from)
             result["held"] = self._held(member_id, question, agent.last_hits[:quote_from])
+            # These agents live for days, and the page about privacy says questions and quotes aren't kept.
+            self.net.steps.clear()
+            for other in self.net.agents.values():
+                other.gate.blocked.clear()
         return result
 
     def _notes(self, notes: dict) -> None:
@@ -132,9 +141,8 @@ class MemberTeam:
         for pid, other in self.net.agents.items():
             text = (notes.get(pid) or "").strip()
             other.card.claims = [c for c in other.card.claims if c.part != MINE]
-            path = other.ws.resolve(MINE)
             if not text:
-                path.unlink(missing_ok=True)
+                other.ws.remove(MINE)
                 continue
             if not other.ws.exists(MINE) or other.ws.read(MINE) != text + "\n":
                 other.ws.write(MINE, text + "\n")
@@ -163,11 +171,12 @@ class MemberTeam:
             if not files:
                 continue
             words = owner.search_words(question)
-            best = search.answers(words, files, 1 if len(search.terms(words)) <= 2 else 2)[:1]
+            best = search.answers(words, files, 1 if len(search.terms(words)) <= 2 else 2, kept=owner._passages)[:1]
             held += [{"owner": pid, "person": owner.person["name"], "path": a["path"],
                       "text": " ".join(a["text"].split())} for a in best]
         return held
 
     def close(self) -> None:
-        if self._tmp:
-            self._tmp.cleanup()
+        with self._lock:  # a question being answered finishes first
+            self.closed = True
+            self.net = None  # everyone's words with it

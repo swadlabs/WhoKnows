@@ -23,6 +23,7 @@ from __future__ import annotations
 import json
 import time
 
+from .members import left_out
 from .oauth import SCOPE
 
 MODERN = "2026-07-28"
@@ -177,13 +178,16 @@ class McpServer:
             busy = (f" They're busy until {time.strftime('%H:%M UTC', time.gmtime(w['busy_until']))}."
                     if w.get("busy_until") else "")
             lines.append(f"Waiting on {w['person']}: their agent asks them before quoting them.{busy}")
+        if left_out(result):
+            lines.append(left_out(result))
         if result.get("notice"):  # once per person (notice.py); pass it on to the user
             n = result["notice"]
             lines.append(f"Notice from WhoKnows for the user: {n['title']}. {n['text']} Details: {n['link']}")
         data = {"team": team["name"], "asked": result["asked"], "know": result["know"],
                 "who": [{"person": w["person"], "why": w["why"]} for w in result["who"]],
                 "quotes": [{"person": q["person"], "text": q["text"], "from": q.get("from", "")} for q in result["quotes"]],
-                "waiting": [{"person": w["person"]} for w in result.get("waiting", [])]}
+                "waiting": [{"person": w["person"]} for w in result.get("waiting", [])],
+                "unread": [u["repo"] for u in result.get("unread", [])]}
         return "\n".join(lines), data
 
     def _waiting(self, user: dict, args: dict):

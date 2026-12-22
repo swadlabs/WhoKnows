@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 import re
+import sys
 
 STOP = set("""
 a an the and or but if of to in on at by for from with without about into over under is are was were be been being
@@ -49,7 +50,7 @@ def _suffix(word: str) -> str:
 
 
 def terms(text: str) -> set[str]:
-    words = re.findall(r"[a-z0-9]+", text.lower())
+    words = set(re.findall(r"[a-z0-9]+", text.lower()))  # each word once: a file says most of its words many times
     return {stem(w) for w in words if (len(w) >= 3 or w.isdigit()) and w not in STOP}
 
 
@@ -167,29 +168,44 @@ def _cosine(a, b) -> float:
     return dot / size if size else 0.0
 
 
-def answers(question: str, files: dict[str, str], need: int, max_lines: int = 3) -> list[dict]:
+def _passages(path: str, text: str) -> tuple[list, list]:
+    """A file's lines, and its paragraphs worth quoting: (line numbers, how often each term is in it, terms in all)."""
+    lines, prose, out = text.split("\n"), _prose(path), []
+    for para in _paragraphs(text):
+        if prose and all(lines[i].lstrip().startswith("#") for i in para):
+            continue  # a heading on its own isn't an answer, and BM25 would favor it for being short
+        counts: dict[str, int] = {}
+        for i in para:
+            for w in re.findall(r"[a-z0-9]+", lines[i].lower()):
+                if (len(w) >= 3 or w.isdigit()) and w not in STOP:
+                    w = sys.intern(stem(w))
+                    counts[w] = counts.get(w, 0) + 1
+        out.append((para, counts, sum(counts.values())))
+    return lines, out
+
+
+def answers(question: str, files: dict[str, str], need: int, max_lines: int = 3, kept: dict | None = None) -> list[dict]:
     """The best passage from each file that answers the question, best first: {path, text, score}.
 
     A passage counts as an answer when it shares at least `need` of the question's terms (a word that means
-    the same counts as half), or, with an embedder, when its meaning is close enough on its own."""
+    the same counts as half), or, with an embedder, when its meaning is close enough on its own.
+
+    `kept` is a dict the caller holds on to, so files that haven't changed aren't taken apart again."""
     weights = expand(terms(question))
     if not weights or not files:
         return []
-    docs = []  # (path, lines, paragraph, its terms)
+    kept = {} if kept is None else kept
+    docs = []  # (path, lines, paragraph, how often each term is in it, terms in all)
     for path, text in files.items():
-        lines = text.split("\n")
-        prose = _prose(path)
-        for para in _paragraphs(text):
-            if prose and all(lines[i].lstrip().startswith("#") for i in para):
-                continue  # a heading on its own isn't an answer, and BM25 would favor it for being short
-            words = [t for i in para for t in re.findall(r"[a-z0-9]+", lines[i].lower())]
-            docs.append((path, lines, para, [stem(w) for w in words if (len(w) >= 3 or w.isdigit()) and w not in STOP]))
+        if path not in kept or kept[path][0] != text:
+            kept[path] = (text, *_passages(path, text))
+        _, lines, passages = kept[path]
+        docs += [(path, lines, *p) for p in passages]
     n = len(docs)
-    avg = sum(len(d[3]) for d in docs) / n or 1.0
-    df: dict[str, int] = {}
-    for d in docs:
-        for t in set(d[3]):
-            df[t] = df.get(t, 0) + 1
+    if not n:
+        return []
+    avg = sum(d[4] for d in docs) / n or 1.0
+    df = {t: sum(1 for d in docs if t in d[3]) for t in weights}
     meaning = [0.0] * n
     if embedder is not None:
         try:
@@ -198,17 +214,14 @@ def answers(question: str, files: dict[str, str], need: int, max_lines: int = 3)
         except Exception:
             meaning = [0.0] * n  # no embedder today: words still work
     best: dict[str, tuple] = {}
-    for k, (path, lines, para, words) in enumerate(docs):
-        counts: dict[str, int] = {}
-        for t in words:
-            counts[t] = counts.get(t, 0) + 1
+    for k, (path, lines, para, counts, size) in enumerate(docs):
         overlap = sum(w for t, w in weights.items() if t in counts)
         bm25 = 0.0
         for t, w in weights.items():
             f = counts.get(t)
             if f:
                 idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
-                bm25 += w * idf * f * (K1 + 1) / (f + K1 * (1 - B + B * len(words) / avg))
+                bm25 += w * idf * f * (K1 + 1) / (f + K1 * (1 - B + B * size / avg))
         if overlap < need and meaning[k] < SEMANTIC_MIN:
             continue
         score = round(bm25 + SEMANTIC_WEIGHT * max(meaning[k], 0.0), 4)

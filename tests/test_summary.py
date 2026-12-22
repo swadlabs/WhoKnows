@@ -83,8 +83,7 @@ class AnswerTests(unittest.TestCase):
         self.team, self.team_id = f"/api/teams/{team}", team
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def test_shared_quotes_get_a_summary(self):

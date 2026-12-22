@@ -71,3 +71,49 @@ class Workspace:
         else:
             path.write_text(old, encoding="utf-8")
         return True
+
+
+class KeptWorkspace(Workspace):
+    """A folder that's only ever in memory, for an agent on a server. Nothing else can write to it, so a file's
+    contents and hash are what they were at the last write, and checking them again costs nothing."""
+
+    def __init__(self):
+        self.history = {}
+        self._texts: dict[str, str] = {}
+        self._hashes: dict[str, str] = {}
+
+    def resolve(self, rel: str) -> str:
+        rel = normalize(rel)
+        if not rel or rel.startswith("/") or ".." in rel.split("/"):
+            raise OutsideWorkspace(rel)
+        return rel
+
+    def exists(self, rel: str) -> bool:
+        try:
+            return self.resolve(rel) in self._texts
+        except OutsideWorkspace:
+            return False
+
+    def files(self) -> list[str]:
+        return sorted(self._texts)
+
+    def read(self, rel: str) -> str:
+        rel = self.resolve(rel)
+        if rel not in self._texts:
+            raise FileNotFoundError(rel)
+        return self._texts[rel]
+
+    def hash(self, rel: str) -> str | None:
+        return self._hashes[self.resolve(rel)] if self.exists(rel) else None
+
+    def write(self, rel: str, text: str) -> None:
+        rel = self.resolve(rel)
+        self._texts[rel], self._hashes[rel] = text, digest(text)
+
+    def remove(self, rel: str) -> None:
+        rel = self.resolve(rel)
+        self._texts.pop(rel, None)
+        self._hashes.pop(rel, None)
+
+    def undo(self, rel: str) -> bool:
+        return False  # nothing edits these files, so there's never an edit to take back

@@ -11,8 +11,8 @@ export type TeamRow = { id: string; name: string; role: string };
 // A change to what WhoKnows reads or shares, shown once (whoknows/notice.py).
 export type Notice = { id: string; title: string; text: string; link: string };
 export type Me = { user: User; teams: TeamRow[]; waiting_on_you: number; notice?: Notice };
-export type Member = { id: string; name: string; role: string };
-export type Connection = { id: string; kind: string; ref: string; added_by: string };
+export type Member = { id: string; name: string; role: string; commits?: number };
+export type Connection = { id: string; kind: string; ref: string; added_by: string; state?: "reading" | "ready" | "error"; error?: string };
 export type TeamInfo = {
   team: { id: string; name: string };
   you: string;
@@ -30,6 +30,7 @@ export type Answer = {
   summary?: string; // written by AI from the quotes, when the server has it on
   notified: number;
   waiting: { person: string; request: string; busy_until?: number }[];
+  unread?: { repo: string; why: string }[]; // connected repos this answer couldn't draw on
 };
 export type Notes = { text: string; updated: number | null; max: number };
 export type Sharing = { default: "share" | "ask"; always: { id: string; name: string }[] };

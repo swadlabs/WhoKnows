@@ -38,6 +38,14 @@ class SearchTests(unittest.TestCase):
                 for a in search.answers(question, {"docs/payments.md": PAYMENTS}, need=1):
                     self.assertIn(a["text"], PAYMENTS)
 
+    def test_files_with_nothing_but_headings_answer_nothing(self):
+        self.assertEqual(search.answers("payments api", {"notes.md": "# Payments API\n"}, 1), [])
+
+    def test_a_kept_file_that_changed_is_searched_as_it_is_now(self):
+        kept = {}
+        self.assertTrue(search.answers("refund ledger", {"a.txt": "the refund ledger lives here"}, 1, kept=kept))
+        self.assertEqual(search.answers("refund ledger", {"a.txt": "moved away"}, 1, kept=kept), [])
+
     def test_a_heading_alone_is_never_the_answer(self):
         found = search.answers("payments", {"docs/payments.md": PAYMENTS}, need=1)
         self.assertFalse(found[0]["text"].startswith("#"))

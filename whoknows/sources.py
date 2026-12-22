@@ -14,7 +14,8 @@ max_commits keeps a first run inside the limit; each file read is one more, up
 to files.MAX_FILES.
 
 Standard library only. The HTTP call is one function (fetch) so tests can hand
-it canned answers.
+it canned answers. The API server reads repos through git clones instead
+(clones.py), which take a handful of requests and not one per commit.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from __future__ import annotations
 import base64
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -33,47 +35,70 @@ from pathlib import Path
 from . import files as filetext
 
 
+# GitHub's private commit addresses, like 123+mayac@users.noreply.github.com: the login is in them.
+NOREPLY = re.compile(r"(?:\d+\+)?([^@+]+)@users\.noreply\.github\.com$")
+
+
 class SourceError(RuntimeError):
     """A source couldn't be read. The text says why, in words a person can act on."""
 
 
-class LocalGit:
-    """A git checkout on disk."""
+class Gone(SourceError):
+    """The repo isn't there anymore, or we may not read it anymore: what was read before must go too."""
 
-    def __init__(self, path):
+
+class LocalGit:
+    """A git checkout on disk, or a bare clone of one, read as it is at `head`."""
+
+    def __init__(self, path, head: str = "HEAD"):
         self.path = Path(path)
         self.name = self.path.resolve().name
+        self.head = head
 
     def commits(self, days: int = 1825, max_commits: int = 4000) -> list[dict]:
         from .repo import read_history
-        return read_history(self.path, days, max_commits)
+        return read_history(self.path, days, max_commits, self.head)
 
     def codeowners(self) -> list[tuple[str, str]]:
-        from .repo import read_codeowners
-        return read_codeowners(self.path)
+        from .repo import CODEOWNERS, codeowner_rules, read_codeowners
+        if self.head == "HEAD":
+            return read_codeowners(self.path)
+        found = self._blobs([f"{self.head}:{p}" for p in CODEOWNERS])
+        return [rule for raw in found if raw for rule in codeowner_rules(raw.decode("utf-8", "replace"))]
 
     def files(self, paths: list[str]) -> dict[str, str]:
-        """The text of these files as they are at HEAD, the ones worth reading (files.py), in one git call."""
-        picked = filetext.pick(paths)
-        if not picked:
-            return {}
-        query = "".join(f"HEAD:{p}\n" for p in picked).encode()
-        out = subprocess.run(["git", "-C", str(self.path), "cat-file", "--batch"], input=query,
-                             capture_output=True, check=True).stdout
-        texts, total, at = {}, 0, 0
-        for p in picked:
-            end = out.index(b"\n", at)
-            head = out[at:end].split()
-            at = end + 1
-            if len(head) < 3 or head[-1] == b"missing":
-                continue  # deleted since, or not a file
-            size = int(head[2])
-            raw, at = out[at:at + size], at + size + 1
-            text = filetext.text_of(p, raw) if head[1] == b"blob" else None
+        """The text of these files as they are at head, the ones worth reading (files.py), in one git call."""
+        return self._texts([(p, f"{self.head}:{p}") for p in filetext.pick(paths)])
+
+    def _texts(self, wanted: list[tuple]) -> dict[str, str]:
+        """{path: text} for (path, what git calls it), within files.py's limits."""
+        texts, total = {}, 0
+        for (p, _), raw in zip(wanted, self._blobs([name for _, name in wanted])):
+            text = filetext.text_of(p, raw) if raw is not None else None
             if text and total + len(text) <= filetext.MAX_TOTAL:
                 texts[p] = text
                 total += len(text)
         return texts
+
+    def _blobs(self, names: list[str]) -> list:
+        """What's in each of these blobs, or None for one that isn't there."""
+        if not names:
+            return []
+        query = "".join(f"{name}\n" for name in names).encode()
+        out = subprocess.run(["git", "-C", str(self.path), "cat-file", "--batch"], input=query,
+                             capture_output=True, check=True).stdout
+        found, at = [], 0
+        for _ in names:
+            end = out.index(b"\n", at)
+            head = out[at:end].split()
+            at = end + 1
+            if len(head) < 3 or head[-1] == b"missing":
+                found.append(None)  # deleted since, or not a file
+                continue
+            size = int(head[2])
+            found.append(out[at:at + size] if head[1] == b"blob" else None)
+            at += size + 1
+        return found
 
 
 def _fetch(url: str, headers: dict) -> tuple[int, dict, object]:
@@ -115,8 +140,8 @@ class GitHub:
             headers["Authorization"] = f"Bearer {self.token}"
         status, head, data = self.fetch(f"{self.API}/repos/{self.owner}/{self.name}{path}{query}", headers)
         if status == 404:
-            raise SourceError(f"no repo {self.owner}/{self.name}, or it's private (on your own machine, set GITHUB_TOKEN; "
-                              "on a shared server, private repos come through its GitHub App)")
+            raise Gone(f"no repo {self.owner}/{self.name}, or it's private (on your own machine, set GITHUB_TOKEN; "
+                       "on a shared server, private repos come through its GitHub App)")
         if status in (403, 429) and str(head.get("X-RateLimit-Remaining", head.get("x-ratelimit-remaining"))) == "0":
             reset = head.get("X-RateLimit-Reset") or head.get("x-ratelimit-reset")
             when = datetime.fromtimestamp(int(reset), timezone.utc).strftime("%H:%M UTC") if reset else "later"
@@ -162,7 +187,7 @@ class GitHub:
         return out
 
     def codeowners(self) -> list[tuple[str, str]]:
-        from .repo import CODEOWNERS
+        from .repo import CODEOWNERS, codeowner_rules
         for path in CODEOWNERS:
             try:
                 data = self._get(f"/contents/{path}")
@@ -171,13 +196,7 @@ class GitHub:
             if not isinstance(data, dict) or data.get("encoding") != "base64":
                 continue
             text = base64.b64decode(data.get("content", "")).decode("utf-8", errors="replace")
-            rules = []
-            for line in text.splitlines():
-                line = line.split("#", 1)[0].strip()
-                if line:
-                    pattern, *owners = line.split()
-                    rules += [(pattern, owner) for owner in owners]
-            return rules
+            return codeowner_rules(text)
         return []
 
     def files(self, paths: list[str]) -> dict[str, str]:

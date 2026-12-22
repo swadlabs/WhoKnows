@@ -67,8 +67,7 @@ class ApiTests(unittest.TestCase):
         self.sam = Browser(self.app)   # signs in with Google as sam@example.com
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def team_with_both(self):
@@ -198,8 +197,7 @@ class SharingTests(unittest.TestCase):
         self.sam_id = self.sam.go("GET", "/api/me").body["user"]["id"]
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def ask(self):
@@ -318,8 +316,7 @@ class EmailTests(unittest.TestCase):
         self.team = f"/api/teams/{team}"
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def ask(self):
@@ -404,8 +401,10 @@ class GuardTests(unittest.TestCase):
 
     def app(self, **options):
         signin = SignIn("https://whoknows.test", b"s" * 32, env=ENV, fetch=FakeProviders())
-        return App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: Source("x", []),
-                   now=self.clock, **options)
+        app = App(self.accounts, signin, "https://whoknows.test", source_for=lambda c: Source("x", []),
+                  now=self.clock, **options)
+        self.addCleanup(app.close)
+        return app
 
     def test_too_many_new_teams_is_a_429_that_wears_off(self):
         maya = Browser(self.app())

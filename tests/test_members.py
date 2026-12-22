@@ -74,6 +74,55 @@ class MemberTeamTests(unittest.TestCase):
             self.team.ask("u_stranger", "anything?")
 
 
+class KeepingNothingTests(unittest.TestCase):
+    def test_questions_and_quotes_arent_kept_after_an_answer(self):
+        team = MemberTeam([MAYA, LEE, NEW], [SHOP, DOCS], now=NOW)
+        team.ask("u_new", "who knows the upload retry?", rules={"u_maya": {"*": "ask"}})
+        self.assertEqual(team.net.steps, [])
+        self.assertEqual([a.gate.blocked for a in team.net.agents.values()], [[], [], []])
+        team.close()
+        self.assertIsNone(team.net)
+
+
+class GateReuseTests(unittest.TestCase):
+    """The gate may reuse what it worked out only while nothing it depends on has moved."""
+
+    LINE = "The settlement password rotation happens on the third floor every Tuesday"
+
+    def setUp(self):
+        from whoknows.gate import Gate
+        from whoknows.policy import Policy
+        from whoknows.workspace import KeptWorkspace
+        self.ws = KeptWorkspace()
+        self.ws.write("notes/a.md", self.LINE + "\n")
+        self.gate = Gate("maya", self.ws, Policy.from_dict({"ask": ["notes/*"]}))
+        self.leaks = lambda: self.gate.leaks({"text": self.LINE}, "sam")
+
+    def test_an_approval_opens_it_and_taking_it_back_closes_it(self):
+        self.assertEqual(self.leaks(), "notes/a.md")
+        self.gate.approve("notes/a.md", "sam")
+        self.assertIsNone(self.leaks())
+        self.gate.approved = {}
+        self.assertEqual(self.leaks(), "notes/a.md")
+
+    def test_a_new_file_a_new_version_and_a_new_rule_all_count_at_once(self):
+        from whoknows.policy import Policy
+        self.gate.approve("notes/a.md", "sam")
+        self.assertIsNone(self.leaks())
+        self.ws.write("notes/a.md", self.LINE + " now\n")  # a new version was never approved
+        self.assertEqual(self.leaks(), "notes/a.md")
+        self.gate.policy = Policy.from_dict({"auto": ["notes/*"]})
+        self.assertIsNone(self.leaks())
+        self.gate.policy = Policy.from_dict({"auto": ["notes/a.md"], "ask": ["notes/b.md"]})
+        self.ws.write("notes/b.md", "A second private line about the vendor contract renewal\n")
+        self.assertEqual(self.gate.leaks({"t": "A second private line about the vendor contract renewal"}, "sam"), "notes/b.md")
+
+    def test_what_one_person_may_see_says_nothing_about_another(self):
+        self.gate.approve("notes/a.md", "sam")
+        self.assertIsNone(self.leaks())
+        self.assertEqual(self.gate.leaks({"text": self.LINE}, "lee"), "notes/a.md")
+
+
 class SharingRuleTests(unittest.TestCase):
     """A member who asks first: their agent still says who knows, but holds their words back."""
 

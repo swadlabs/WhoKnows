@@ -67,8 +67,7 @@ class SlackTests(unittest.TestCase):
                        background=False, slack_env=SLACK, slack_fetch=self.slack)
 
     def tearDown(self):
-        for _, _, team in self.app._built.values():
-            team.close()
+        self.app.close()
         self.accounts.close()
 
     def install(self):
