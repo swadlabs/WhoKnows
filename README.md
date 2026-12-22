@@ -367,6 +367,7 @@ The tests cover:
 - the live Discord layer, including how people really type and the Nina and Theo seats answering live
 - the hosted API: accounts, sign-in, teams and invites, rate limits, notes for your own agent, sharing rules, and requests answered with Always allow, Allow once or Deny, in the app, from an email or in Slack
 - reading repos: small git clones that never fetch a key file or show a token, questions answered from the last good reading while GitHub is slow or down, and what we may no longer read deleted at once
+- backups: signed the way Amazon's own example is, encrypted before they leave, read back, kept two weeks, and restored with the team's rules intact
 - private repos through the GitHub App: installing it for one team only, one-repo read-only tokens, uninstalling
 - your own account: deleting it, linking and unlinking Slack, and Slack tokens sealed at rest
 - the Slack app, against a stand-in for Slack: installing, `/whoknows`, request DMs and their buttons, the Home tab, deleting a team's data, and signatures
@@ -451,6 +452,7 @@ Without an API key the bot understands the phrasings in the walkthrough and simi
 | `whoknows/summary.py` | The optional short answer written by AI from what was shared |
 | `whoknows/accounts.py`, `whoknows/auth.py` | Accounts, teams, invites, sharing rules and requests; signing in with GitHub, Google or Microsoft |
 | `whoknows/clones.py`, `whoknows/reading.py` | Reading a team's repos through small git clones, in the background, so no question waits on GitHub |
+| `whoknows/backup.py` | A nightly encrypted copy of the accounts database in a bucket, and restoring it |
 | `whoknows/members.py`, `whoknows/api.py` | A real team's agents built from its connected repos, and the JSON API |
 | `whoknows/notify.py`, `whoknows/slack.py`, `whoknows/msteams.py` | Emails about requests, the Slack app, and the Microsoft Teams app |
 | `whoknows/live.py`, `whoknows/bot.py` | Live seats and the Discord bot |

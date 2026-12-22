@@ -13,7 +13,7 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends ca-certificates git \
     && rm -rf /var/lib/apt/lists/*
 
-# The engine is standard library only. The one package is for sealing stored tokens (whoknows/seal.py).
+# The engine is standard library only. The packages seal stored tokens and backups, and read PDFs.
 COPY requirements-api.txt ./
 RUN pip install --no-cache-dir -r requirements-api.txt
 
