@@ -97,6 +97,7 @@ class Reader:
         self._entries: dict[tuple, Entry] = {}
         self._pool = ThreadPoolExecutor(workers, thread_name_prefix="reading")
         self._done = threading.Condition()
+        self._closed = False
         self._working = 0  # reads and what follows from them (remaking agents), queued or running
 
     def want(self, key: tuple, make, files: bool = True) -> None:
@@ -126,8 +127,10 @@ class Reader:
             self._pool.submit(self._read, key, e)
 
     def soon(self, work) -> None:
-        """Do something else on a reading thread."""
+        """Do something else on a reading thread. Nothing, once we're closing."""
         with self._done:
+            if self._closed:
+                return
             self._working += 1
         self._pool.submit(self._follow_up, work)
 
@@ -227,6 +230,8 @@ class Reader:
                 shutil.rmtree(e.folder, ignore_errors=True)
 
     def close(self) -> None:
+        with self._done:
+            self._closed = True
         self._pool.shutdown(wait=True, cancel_futures=True)
         if self._tmp:
             self._tmp.cleanup()

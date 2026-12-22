@@ -814,7 +814,15 @@ function People({
         className={s.textButton}
         disabled={busy}
         onClick={async () => {
-          if (!confirm(`Leave ${info.team.name}?`)) return;
+          // Members come in the order they joined, which is how a team its only owner leaves is passed on.
+          const others = info.members.filter((m) => m.id !== me.user.id);
+          const heir = owner && !others.some((m) => m.role === "owner") ? others[0] : undefined;
+          const then = !others.length
+            ? " You're the last one on it, so the team is deleted."
+            : heir
+              ? ` ${heir.name} becomes its owner.`
+              : "";
+          if (!confirm(`Leave ${info.team.name}?${then}`)) return;
           try {
             await call("POST", `/api/teams/${id}/leave`);
             await onLeft();
