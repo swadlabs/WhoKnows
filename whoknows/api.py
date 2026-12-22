@@ -251,6 +251,7 @@ class App:
         self._built: dict[str, tuple] = {}   # team id -> (made from: the team's version and each repo's reading, when, MemberTeam)
         self._asked: dict[str, float] = {}   # team id -> when someone last asked
         self._building: dict[str, threading.Lock] = {}
+        self._remaking: set[str] = set()     # teams whose agents are about to be made again
         self._lock = threading.Lock()
 
     # ----------------------------------------------------------- plumbing
@@ -884,10 +885,9 @@ class App:
     def _let_go(self) -> None:
         """Agents of teams that were deleted or have gone quiet, and readings no team has connected anymore."""
         teams = self.accounts.connected()
-        for team_id in list(self._built):
+        for team_id in {*self._built, *self._asked}:
             if team_id not in teams or self.now() - self._asked.get(team_id, 0) > IDLE_AFTER:
                 self.forget_team(team_id)
-        self._asked = {t: at for t, at in list(self._asked.items()) if t in teams and self.now() - at <= IDLE_AFTER}
         self.reader.keep_only({self._source(t, c)[0] for t, conns in teams.items() for c in conns}, IDLE_AFTER)
 
     def want(self, team_id: str) -> list[tuple]:
@@ -923,7 +923,8 @@ class App:
             return built[2]
         readable = lambda made: {k for k, rev in made[1] if rev > 0}
         if built and built[0][0] == made_from[0] and readable(built[0]) == readable(made_from):
-            return built[2]  # only newer commits: _read_again is on it
+            self._remake(team_id)  # only newer commits, so these will do until the new ones are made
+            return built[2]
         return self._build(team_id)
 
     def _read_again(self, key: tuple) -> None:
@@ -931,13 +932,28 @@ class App:
         ready, questions are answered by the ones there are."""
         for team_id in list(self._asked):
             if self.accounts.team(team_id) and any(self._source(team_id, c)[0] == key for c in self.accounts.connections(team_id)):
-                self._build(team_id)
+                self._remake(team_id)
+
+    def _remake(self, team_id: str) -> None:
+        """Make a team's agents on a reading thread, unless that's already waiting to happen. If it fails, the next
+        question tries again."""
+        with self._lock:
+            if team_id in self._remaking:
+                return
+            self._remaking.add(team_id)
+
+        def work():
+            with self._lock:
+                self._remaking.discard(team_id)  # first, so news that comes in from here on isn't missed
+            self._build(team_id)
+
+        self.reader.soon(work)
 
     def _get_ready(self, team_id: str) -> None:
         """Someone's looking at this team: read what's due, and have its agents made before anyone asks."""
         self._asked[team_id] = self.now()
         if any(self.reader.rev(k) > 0 for k in self.want(team_id)) and team_id not in self._built:
-            self.reader.soon(lambda: self._build(team_id))
+            self._remake(team_id)
 
     def _build(self, team_id: str) -> MemberTeam:
         with self._lock:
@@ -954,7 +970,10 @@ class App:
                 members.append({"id": m["id"], "name": m["name"], "logins": logins, "emails": emails})
             read = [r for r in (self.reader.load(k) for k in keys) if r is not None]
             team = MemberTeam(members, read)
-            self._built[team_id] = (made_from, self.now(), team)
+            with self._lock:
+                if team_id not in self._asked:  # deleted, or let go, while its agents were being made
+                    return team
+                self._built[team_id] = (made_from, self.now(), team)
         if built:
             built[2].close()
         return team
