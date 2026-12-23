@@ -259,9 +259,8 @@ class Accounts:
         self._do("UPDATE teams SET version = version + 1 WHERE id = ?", (team_id,))
 
     def leave(self, team_id: str, user_id: str) -> None:
-        if self.role(team_id, user_id) == "owner" and \
-                len([m for m in self.members(team_id) if m["role"] == "owner"]) == 1 and len(self.members(team_id)) > 1:
-            raise AccountError("You're the team's only owner. Make someone else an owner before you leave.")
+        """A team its only owner leaves passes to whoever joined it first, and one its last member leaves is deleted."""
+        self._pass_on(team_id, user_id)
         self._do("DELETE FROM members WHERE team_id = ? AND user_id = ?", (team_id, user_id))
         self._do("DELETE FROM rules WHERE team_id = ? AND (owner_id = ? OR viewer = ?)", (team_id, user_id, user_id))
         self._do("DELETE FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
@@ -271,6 +270,15 @@ class Accounts:
             self._touch(team_id)
         else:  # nobody could ever get at it again, so it isn't kept
             self._drop_team(team_id)
+
+    def _pass_on(self, team_id: str, user_id: str) -> dict | None:
+        """Someone who's going was the team's only owner: whoever joined first after them is the owner now."""
+        members = self.members(team_id)  # in the order they joined
+        others = [m for m in members if m["id"] != user_id]
+        if len(others) == len(members) or not others or any(m["role"] == "owner" for m in others):
+            return None
+        self._do("UPDATE members SET role = 'owner' WHERE team_id = ? AND user_id = ?", (team_id, others[0]["id"]))
+        return others[0]
 
     # ----------------------------------------------------------- invites
 
@@ -794,9 +802,9 @@ class Accounts:
                 self._drop_team(t["id"])
                 deleted.append(t["name"])
                 continue
-            if t["role"] == "owner" and not any(m["role"] == "owner" for m in others):
-                self._do("UPDATE members SET role = 'owner' WHERE team_id = ? AND user_id = ?", (t["id"], others[0]["id"]))
-                passed.append({"team": t["name"], "to": others[0]["name"]})
+            heir = self._pass_on(t["id"], user_id)
+            if heir:
+                passed.append({"team": t["name"], "to": heir["name"]})
             self._do("DELETE FROM members WHERE team_id = ? AND user_id = ?", (t["id"], user_id))
             self._touch(t["id"])
         # Teams they made that live on are credited to their owner now.

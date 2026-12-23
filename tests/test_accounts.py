@@ -109,13 +109,22 @@ class AccountsTests(unittest.TestCase):
         self.a.disconnect(team["id"], self.maya["id"], mine["id"])
         self.assertEqual(self.a.connections(team["id"]), [])
 
-    def test_the_only_owner_cant_leave_people_behind(self):
-        team = self.a.create_team(self.maya["id"], "Shop")
-        self.a.join(self.a.invite(team["id"], self.maya["id"])["code"], self.sam["id"])
-        with self.assertRaisesRegex(AccountError, "only owner"):
-            self.a.leave(team["id"], self.maya["id"])
-        self.a.leave(team["id"], self.sam["id"])
-        self.assertEqual(len(self.a.members(team["id"])), 1)
+    def test_a_team_passes_to_whoever_joined_first_when_its_only_owner_leaves(self):
+        team = self.a.create_team(self.maya["id"], "Shop")["id"]
+        lee = self.a.sign_in("github", "303", "Lee Park", "lee@example.com", "leep")
+        for person in (self.sam, lee):
+            self.a.join(self.a.invite(team, self.maya["id"])["code"], person["id"])
+        self.a.leave(team, lee["id"])  # a member leaving changes nothing about who owns it
+        self.assertEqual(self.a.role(team, self.maya["id"]), "owner")
+        self.a.join(self.a.invite(team, self.maya["id"])["code"], lee["id"])
+        self.a.leave(team, self.maya["id"])
+        self.assertEqual([(m["name"], m["role"]) for m in self.a.members(team)], [("Sam Ortiz", "owner"), ("Lee Park", "member")])
+        self.assertTrue(self.a.invite(team, self.sam["id"])["code"])  # and he can run it
+        self.a.leave(team, "u_someone_not_on_it")
+        self.assertEqual(self.a.role(team, self.sam["id"]), "owner")
+        for person in (self.sam, lee):
+            self.a.leave(team, person["id"])
+        self.assertIsNone(self.a.team(team))
 
     def test_names_cant_be_used_to_inject_sql(self):
         team = self.a.create_team(self.maya["id"], "x'); DROP TABLE users; --")

@@ -88,7 +88,8 @@ class ReadingTests(unittest.TestCase):
     def test_every_client_says_which_repo_an_answer_is_missing(self):
         from whoknows.msteams import answer_card
         from whoknows.slack import answer_blocks
-        result = {"asked": 1, "know": 0, "who": [], "quotes": [], "notified": 0, "waiting": [],
+        result = {"asked": 1, "know": 0, "who": [],
+                  "sure": "nobody", "headline": "Nobody's agent knows of anyone working on that yet.", "quotes": [], "notified": 0, "waiting": [],
                   "unread": [{"repo": "acme/api", "why": "couldn't reach GitHub"}]}
         for shown in (answer_blocks(result), answer_card("who?", result)):
             self.assertIn("This answer doesn't include acme/api: couldn't reach GitHub.", json.dumps(shown))

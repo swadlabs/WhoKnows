@@ -120,6 +120,7 @@ class Check:
         expect(sam.get_by_role("heading", name="Shop")).to_be_visible()  # the invite outlived signing in
         sam.get_by_label("Ask your team's agents").fill("who knows the upload retry?")
         sam.get_by_role("button", name="Ask", exact=True).last.click()
+        expect(sam.get_by_role("heading", name="Maya Chen knows this.")).to_be_visible()
         expect(sam.get_by_text("1. Maya Chen")).to_be_visible()
         expect(sam.get_by_text("storage times out").first).to_be_visible()
         self.look(sam, "3-answer")

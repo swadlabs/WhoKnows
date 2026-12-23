@@ -36,7 +36,8 @@ from .cards import Card
 from .gate import looks_secret
 from .network import Network
 from .policy import ASK, Policy
-from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team, write_files
+from .ranking import words
+from .repo import RepoAgent, RepoClaim, _notes_text, ask_from, build_team, rank_with, write_files
 from .workspace import KeptWorkspace
 
 
@@ -110,6 +111,14 @@ class MemberTeam:
         self.net = Network(team)
         self.net.part_terms = part_terms
         self.net.common_words = frozenset(common)
+        ids = {}  # each repo's contributors, as the members they are
+        for info in infos:
+            for person in info["people"]:
+                member = owner_of(person, members)
+                ids[id(info), person["id"]] = member["id"] if member else None
+        self.net.ranking = rank_with(infos, lambda info, person: ids[id(info), person["id"]], time.time() if now is None else now)
+        for m in members:
+            self.net.ranking.person(m["id"])
         for person in people:
             ws = KeptWorkspace()
             ws.write("notes/commits.md", _notes_text(notes[person["id"]]))
@@ -141,6 +150,7 @@ class MemberTeam:
         for pid, other in self.net.agents.items():
             text = (notes.get(pid) or "").strip()
             other.card.claims = [c for c in other.card.claims if c.part != MINE]
+            self.net.ranking.note(pid, text)
             if not text:
                 other.ws.remove(MINE)
                 continue
@@ -148,7 +158,7 @@ class MemberTeam:
                 other.ws.write(MINE, text + "\n")
             first = text.splitlines()[0][:120]
             other.card.claims.append(RepoClaim(MINE, "claims", f"wrote in their notes: {first}", time.time(),
-                                               frozenset(search.terms(text)), bare="wrote about this in their own notes"))
+                                               frozenset(words(text)), bare="wrote about this in their own notes"))
 
     def _apply(self, rules: dict) -> None:
         for pid, other in self.net.agents.items():
