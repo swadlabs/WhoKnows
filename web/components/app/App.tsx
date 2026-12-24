@@ -220,8 +220,11 @@ export default function App() {
                 type="button"
                 className="pill pill-small"
                 onClick={async () => {
+                  const id = me.notice?.id;
                   setMe({ ...me, notice: undefined });
-                  await call("POST", "/api/me/notice").catch(() => {}); // shown again next time if this fails
+                  // Shown again next time if this fails. The reply has the next one, if there's another.
+                  const next = await call<{ notice?: Me["notice"] }>("POST", "/api/me/notice", { id }).catch(() => null);
+                  if (next?.notice) setMe((now) => now && { ...now, notice: next.notice });
                 }}
               >
                 Got it
@@ -553,6 +556,7 @@ function Ask({ id, info, onAsked }: { id: string; info: TeamInfo; onAsked: () =>
         </p>
       )}
       {answer && <Result answer={answer} />}
+      {answer?.vote && <Vote key={answer.vote.ticket} id={id} vote={answer.vote} />}
     </div>
   );
 }
@@ -608,6 +612,93 @@ function Result({ answer }: { answer: Answer }) {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Was this the right person? Yes, or no and who it was. */
+function Vote({ id, vote }: { id: string; vote: NonNullable<Answer["vote"]> }) {
+  const [said, setSaid] = useState<"" | "yes" | "no" | "picked">("");
+  const [right, setRight] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const status = useRef<HTMLParagraphElement>(null);
+
+  const send = async (what: "yes" | "no" | "undo", next: typeof said, who?: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await call("POST", `/api/teams/${id}/votes`, { ticket: vote.ticket, said: what, right: who || null });
+      setSaid(next);
+      if (what === "undo") setRight("");
+      // The button that was pressed is gone now, so the keyboard and screen reader go on from what replaced it.
+      requestAnimationFrame(() => status.current?.focus());
+    } catch (err) {
+      setError(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const picking = said === "no" || (!vote.named && said === "");
+  const line =
+    said === "yes" || said === "picked"
+      ? "Thanks. That helps your team's next answers about this."
+      : said === "no"
+        ? "Thanks. Who's the right person, if you know?"
+        : vote.named
+          ? `Was ${vote.named.name} the right person?`
+          : "Do you know who to ask? Your team's next answer can say so.";
+  return (
+    <section className={s.vote} aria-label="Was this answer right?">
+      <p ref={status} tabIndex={-1} className={s.voteLine}>
+        {line}
+      </p>
+      <div className={s.row}>
+        {said === "" && vote.named && (
+          <>
+            <button type="button" className="pill pill-ghost" disabled={busy} onClick={() => send("yes", "yes")}>
+              Yes
+            </button>
+            <button type="button" className="pill pill-ghost" disabled={busy} onClick={() => send("no", vote.others.length ? "no" : "picked")}>
+              No
+            </button>
+          </>
+        )}
+        {picking && vote.others.length > 0 && (
+          <>
+            <select className={s.pick} aria-label="The right person" value={right} onChange={(e) => setRight(e.target.value)}>
+              <option value="">Pick a teammate</option>
+              {vote.others.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="pill pill-ghost" disabled={busy || !right} onClick={() => send("no", "picked", right)}>
+              Send
+            </button>
+          </>
+        )}
+        {said !== "" && (
+          <button type="button" className={s.textButton} disabled={busy} onClick={() => send("undo", "")}>
+            Undo
+          </button>
+        )}
+      </div>
+      {said === "" && (
+        <p className={s.dim}>
+          Teammates don&apos;t see that you said it. We keep who you pick and the topic, not your question.{" "}
+          <a className="link" href={PRIVACY}>
+            Privacy
+          </a>
+        </p>
+      )}
+      {error && (
+        <p className={s.error} role="alert">
+          {error}
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -749,6 +840,11 @@ function People({
               </li>
             ))}
           </ul>
+          {info.right_so_far && (
+            <p className={s.dim}>
+              WhoKnows named the right person first {info.right_so_far.right} of {info.right_so_far.votes} times, by what your team said.
+            </p>
+          )}
           {owner && (
             <button
               type="button"

@@ -54,6 +54,32 @@ How sure it says it is means something:
 | "Probably Priya, or Theo." | 59% | 52% | 20% |
 | "Nobody clearly knows this. Closest: Priya." | 23% | 59% | 78% |
 
+## Was this the right person?
+
+Under an answer, whoever asked can say yes, or no and who it was. That moves
+people up or down on questions about nearly the same thing, for that team only:
+a lot when the words are the same, little when only some are. Each person
+counts once per question, by their closest vote, so nobody can steer an answer
+by voting on many versions of it. Someone with no commits needs about two
+people behind them to pass someone with many.
+
+`tools/eval_routing.py --votes` asks half the questions, has someone vote on
+each, and then asks the other half, which nobody voted on:
+
+| First name right, 24 December 2026 | No votes | True votes | Votes for anyone at all |
+|---|---|---|---|
+| The repos the numbers were chosen on | 59.0% | 63.5% | 54.5% |
+| Repos held out | 65.7% | 68.5% | 64.0% |
+
+About 3 in 10 of those questions had a vote near them. Real votes will be
+somewhere between the last two columns, and people ask the same things more
+often than these repos' commits repeat, so what it's worth on a real team isn't
+known yet. The Team tab says how often answers were right once a team has 5
+votes.
+
+What's kept, and until when, is on the privacy page. The question isn't:
+only up to 12 of its words, never a number, and nothing if it has a key in it.
+
 ## What it can't do
 
 - **It doesn't beat "the busiest" everywhere.** Where one person writes most of
@@ -73,6 +99,7 @@ How sure it says it is means something:
 ```bash
 python3 tools/eval_routing.py                    # every repo, about 6 minutes
 python3 tools/eval_routing.py --check uv django  # fails if one drops more than 3 points
+python3 tools/eval_routing.py --votes            # what votes do, about 10 minutes
 ```
 
 Choose numbers on the first seven repos only, then look at the rest once. CI

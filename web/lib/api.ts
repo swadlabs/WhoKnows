@@ -20,7 +20,11 @@ export type TeamInfo = {
   connections: Connection[];
   private_repos?: boolean;
   installations?: { account: string }[];
+  right_so_far?: RightSoFar;
 };
+// How often the first name in an answer was right, by the team's own votes. Only there once enough people have said.
+export type RightSoFar = { votes: number; right: number };
+type Someone = { id: string; name: string };
 export type Answer = {
   question: string;
   asked: number;
@@ -32,6 +36,7 @@ export type Answer = {
   summary?: string; // written by AI from the quotes, when the server has it on
   notified: number;
   waiting: { person: string; request: string; busy_until?: number }[];
+  vote?: { ticket: string; named: Someone | null; others: Someone[] }; // to say whether it was right (api.py)
   unread?: { repo: string; why: string }[]; // connected repos this answer couldn't draw on
 };
 export type Notes = { text: string; updated: number | null; max: number };

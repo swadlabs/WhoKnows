@@ -81,6 +81,17 @@ export default function Privacy() {
             </tr>
             <tr>
               <td>
+                <strong>Whether an answer was right</strong>, if you say: who you are, who the answer named, who you said was right, and
+                the main words of the question, not the question itself
+              </td>
+              <td>
+                To put the right person first the next time someone on your team asks about it. Teammates see how often answers were right,
+                and that a teammate said someone is the one to ask, but not who said it. On a small team they might guess
+              </td>
+              <td>A year, or until you undo it, or you or the person it&apos;s about leave the team or delete the account</td>
+            </tr>
+            <tr>
+              <td>
                 <strong>Your email setting</strong>
               </td>
               <td>Whether to email you about requests</td>
@@ -198,7 +209,7 @@ export default function Privacy() {
           <strong>A team</strong>: its owner presses Delete team data (in Slack&apos;s Home tab).
         </li>
         <li>
-          <strong>Leaving a team</strong> deletes your notes and rules there.
+          <strong>Leaving a team</strong> deletes your notes, rules and votes there, and votes about you.
         </li>
         <li>
           <strong>Uninstalling the Slack app</strong> makes Slack revoke the token, and we forget it.

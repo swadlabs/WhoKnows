@@ -59,6 +59,7 @@ CHOICES = [("always", "Always allow"), ("once", "Allow once"), ("deny", "Deny")]
 DONE = {"always": "You chose Always allow: they see this, and their agent quotes you from now on.",
         "once": "You chose Allow once: they see this quote. Next time their agent asks again.",
         "deny": "You chose Deny: nothing was shared."}
+THANKS = "Thanks. That helps your team's next answers about this."
 HELP = (
     "**Ask your team's agents:** who knows the upload retry?\n\n"
     "**Give them something to know:** connect owner/repo (a public GitHub repo)\n\n"
@@ -168,6 +169,19 @@ def settings_card(sharing: dict, notes: str, busy_text: str) -> dict:
     return card(body)
 
 
+def vote_items(vote: dict) -> list[dict]:
+    """Under an answer: was this the right person? "No" opens a list to pick who was, if they know."""
+    named, data = vote["named"], {"whoknows": "vote", "ticket": vote["ticket"]}
+    pick = {"type": "AdaptiveCard", "body": [
+        {"type": "Input.ChoiceSet", "id": "right", "style": "compact", "value": "", "label": "Who's the right person?",
+         "choices": [{"title": "I don't know", "value": ""}, *({"title": m["name"], "value": m["id"]} for m in vote["others"][:200])]}],
+        "actions": [{"type": "Action.Submit", "title": "Send", "data": {**data, "said": "no"}}]}
+    yes = [{"type": "Action.Submit", "title": "Yes", "data": {**data, "said": "yes"}}] if named else []
+    return [*([_rich(f"Was {named['name']} the right person?", separator=True)] if named else []),
+            {"type": "ActionSet", "actions": [*yes, {"type": "Action.ShowCard", "title": "No" if named else "I know who to ask",
+                                                     "card": pick}]}]
+
+
 def answer_card(question: str, result: dict, now: float | None = None) -> dict:
     """What came back from asking: who knows, what they wrote, who you're waiting on."""
     body = [_rich(_bold(f"“{question}”")),
@@ -190,6 +204,8 @@ def answer_card(question: str, result: dict, now: float | None = None) -> dict:
                           " You'll get a message when they answer."))
     if left_out(result):
         body.append(_rich(left_out(result), isSubtle=True))
+    if result.get("vote"):
+        body += vote_items(result["vote"])
     if result.get("notice"):  # once per person (notice.py)
         n = result["notice"]
         body += [_rich(_bold(n["title"]), separator=True), _rich(n["text"]),
@@ -605,6 +621,11 @@ class MicrosoftTeams:
                     done = str(e)
                 self.app.told_answered(req["id"])
                 update(request_card(self.accounts.request(req["id"]), done))
+            elif what == "vote":  # the answer's card stays as it is
+                if self.app.limits.wait("vote", me["id"]):
+                    return self._reply(activity, me, "That's a lot at once. Try again later.")
+                self.app.vote(me["id"], value.get("ticket"), value.get("said"), value.get("right") or None)
+                self._reply(activity, me, THANKS)
             elif what == "mode" and value.get("mode") in ("share", "ask"):
                 self.accounts.set_sharing(me["team_id"], me["id"], value["mode"])
                 update(self._settings(me))

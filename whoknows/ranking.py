@@ -17,6 +17,9 @@ much more slowly, by half in a year, so whoever built a thing is still found. A
 word nobody's history has yet is judged by how common it is on the whole team,
 which keeps one odd match from beating a year of work (Dirichlet smoothing).
 
+When people say whether an answer was right, that counts too, on questions about nearly the same thing: a lot when
+the words are the same, little when only some are. Each person counts once, however often they say it.
+
 The scores say how sure to be, and it holds up: when the best person's share is
 80 to 90%, they're the right one about 86% of the time. So an answer is one of:
 
@@ -42,6 +45,8 @@ KNOWS_HALF = 365 * 86400    # how fast having worked on something does
 FIT = 0.6                   # how much the words count, next to how active someone is
 BODY, TEXT, NOTE, OWNS = 0.5, 0.1, 3.0, 2.0  # next to a commit's title and its files' paths, which count 1
 SAYS = 2.0                  # added when someone's own notes cover the whole question: they said to ask them
+
+VOTE, ALIKE = 4.0, 0.2      # what teammates' "was this the right person?" adds at most, and how alike the topics must be
 
 SURE, SURE_COVER = 0.6, 0.5  # "knows": this share of the odds, and this much of the question matched
 GUESS_COVER = ((2, 0.5), (4, 0.45), (7, 0.3), (99, 0.22))  # up to this many words: below this much, nobody clearly
@@ -76,6 +81,8 @@ class Ranking:
         self._active: dict[str, float] = defaultdict(float)
         self._did: dict[str, list] = defaultdict(list)         # person -> the words of each thing they did
         self._note: dict[str, tuple] = {}                      # person -> (the note, its words)
+        self._votes: list[dict] = []                           # who teammates said was right, and about what
+        self._near: dict[frozenset, list] = {}                 # the last question's words -> the votes near them
         self._all: Counter = Counter()
         self._sum = 0.0
         self._seen: Counter = Counter()                        # word -> how many things it's in
@@ -126,6 +133,36 @@ class Ranking:
             return
         self._note[pid] = (text, frozenset(words(text)))
 
+    def votes(self, votes: list[dict]) -> None:
+        """What teammates said about earlier answers, as they are now (accounts.votes), newest first."""
+        self._votes = [{**v, "topic": frozenset(v["topic"])} for v in votes]
+        self._near = {}
+
+    def _closest(self, asked: frozenset) -> list[tuple]:
+        """Each voter's vote nearest to these words, and how alike it is. Worked out once for all their agents."""
+        if asked not in self._near:
+            closest: dict[str, tuple] = {}
+            for v in self._votes:
+                shared = asked & v["topic"]
+                if shared:
+                    alike = sum(map(self.rarity, sorted(shared))) / sum(map(self.rarity, sorted(asked | v["topic"])))
+                    if alike >= ALIKE and alike > closest.get(v["voter"], (0.0,))[0]:
+                        closest[v["voter"]] = (alike, v)
+            self._near = {asked: list(closest.values())}
+        return self._near[asked]
+
+    def voted(self, pid: str, want: list[str]) -> tuple[float, float]:
+        """What votes on topics like this say about one person: from -1 (not them) to 1 (them), and how alike the
+        closest topic someone named them for is. Each voter counts once, by their closest vote, so nobody can steer
+        an answer by voting on many versions of the same question."""
+        total = best = 0.0
+        for alike, v in self._closest(frozenset(want)):
+            if v["right"] == pid:
+                total, best = total + alike * alike, max(best, alike)
+            elif v["named"] == pid:
+                total -= alike * alike
+        return total / (0.5 + abs(total)) if total else 0.0, best
+
     # ---------------------------------------------------------------- asking
 
     def about(self, question: str) -> list[str]:
@@ -147,9 +184,9 @@ class Ranking:
         """How much a word says: a lot when few commits have it."""
         return math.log((1 + self._things) / (1 + self._seen.get(w, 0))) + 0.1
 
-    def weigh(self, pid: str, want: list[str]) -> dict:
+    def weigh(self, pid: str, want: list[str], votes: bool = True) -> dict:
         """One person's own score for these words, and how much of the question one thing they did covers (0 to 1).
-        `found` says whether they have any of the words at all."""
+        `found` says whether they have any of the words at all, `vouched` whether a teammate said they're who to ask."""
         noted = self._note.get(pid, ("", frozenset()))[1]
         people = max(1, len(self._active))
         extra = NOTE * sum(len(terms) for _, terms in self._note.values())
@@ -169,7 +206,9 @@ class Ranking:
         noted_part = sum(x for w, x in worth.items() if w in noted) / (sum(worth.values()) or 1.0)
         score += SAYS * noted_part
         most = max((sum(x for w, x in worth.items() if w in did) for did in (*self._did.get(pid, ()), noted)), default=0.0)
-        return {"score": score, "cover": most / (sum(worth.values()) or 1.0), "found": found}
+        said, alike = self.voted(pid, want) if votes and self._votes else (0.0, 0.0)
+        return {"score": score + VOTE * said, "cover": max(most / (sum(worth.values()) or 1.0), alike if said > 0 else 0.0),
+                "found": found or said > 0, "vouched": said > 0}
 
 
 def decide(replies: dict[str, dict], mine: dict | None = None, size: int = 1) -> tuple[str, list[str]]:

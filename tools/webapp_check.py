@@ -57,6 +57,7 @@ class Check:
         self.site = f"http://127.0.0.1:{pages.server_address[1]}"
         self.app = App(self.accounts, SignIn(f"http://127.0.0.1:{API}", b"s" * 32, env=ENV, fetch=FakeProviders()),
                        f"http://127.0.0.1:{API}", source_for=lambda c: SHOP if c["ref"] == "acme/shop" else Missing(), web=self.site)
+        self.app.votes_from = 0  # as after the week's notice
         self.servers = [pages, serve(self.app, port=API)]
         for s in self.servers:
             threading.Thread(target=s.serve_forever, daemon=True).start()
@@ -124,6 +125,25 @@ class Check:
         expect(sam.get_by_text("1. Maya Chen")).to_be_visible()
         expect(sam.get_by_text("storage times out").first).to_be_visible()
         self.look(sam, "3-answer")
+
+        # Was she the right person? No, and it was Lee; then take that back and say yes. With the keyboard, too.
+        was = sam.get_by_role("region", name="Was this answer right?")
+        expect(was.get_by_text("Was Maya Chen the right person?")).to_be_visible()
+        lee = self.accounts.sign_in("google", "g-9", "Lee Park", "lee-p@example.com")
+        self.accounts.add_member(self.accounts._one("SELECT id FROM teams")["id"], lee["id"])
+        sam.get_by_role("button", name="Ask", exact=True).last.click()
+        expect(sam.get_by_text("Asked 2 agents")).to_be_visible()
+        was.get_by_role("button", name="No", exact=True).click()
+        expect(was.get_by_text("Who's the right person, if you know?")).to_be_focused()
+        self.look(sam, "3b-who-then")
+        was.get_by_label("The right person").select_option("Lee Park")
+        was.get_by_role("button", name="Send").click()
+        expect(was.get_by_text("That helps your team's next answers")).to_be_visible()
+        self.look(sam, "3c-thanks")
+        was.get_by_role("button", name="Undo").press("Enter")
+        expect(was.get_by_text("Was Maya Chen the right person?")).to_be_visible()
+        was.get_by_role("button", name="Yes", exact=True).click()
+        expect(was.get_by_text("That helps your team's next answers")).to_be_focused()
 
         self.tab(maya, "Your agent")
         expect(maya.get_by_text("2 of your commits from the last two years, in acme/shop.")).to_be_visible()

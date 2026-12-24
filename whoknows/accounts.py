@@ -28,6 +28,7 @@ from pathlib import Path
 SESSION_DAYS = 30
 INVITE_DAYS = 7
 REQUEST_DAYS = 7
+KEEP_VOTES_DAYS = 365  # then a vote on an answer is deleted (also on the privacy page): who knows what changes
 KEEP_REQUESTS_DAYS = 30  # then a request, answered or not, is deleted (the privacy page says so)
 MAX_NOTES = 4000  # characters a person's notes for their agent may run to
 DAY = 86400
@@ -78,6 +79,9 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE TABLE IF NOT EXISTS notes (
     team_id TEXT NOT NULL REFERENCES teams(id), user_id TEXT NOT NULL, text TEXT NOT NULL,
     updated REAL NOT NULL, PRIMARY KEY (team_id, user_id));
+CREATE TABLE IF NOT EXISTS votes (
+    team_id TEXT NOT NULL REFERENCES teams(id), voter_id TEXT NOT NULL, topic TEXT NOT NULL,
+    named_id TEXT, right_id TEXT, created REAL NOT NULL, PRIMARY KEY (team_id, voter_id, topic));
 CREATE TABLE IF NOT EXISTS prefs (
     user_id TEXT PRIMARY KEY REFERENCES users(id), email_requests INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS slack_workspaces (
@@ -266,6 +270,7 @@ class Accounts:
         self._do("DELETE FROM notes WHERE team_id = ? AND user_id = ?", (team_id, user_id))
         self._do("DELETE FROM requests WHERE team_id = ? AND status = 'pending' AND (owner_id = ? OR asker_id = ?)",
                  (team_id, user_id, user_id))
+        self._do("DELETE FROM votes WHERE team_id = ? AND ? IN (voter_id, named_id, right_id)", (team_id, user_id))
         if self.members(team_id):
             self._touch(team_id)
         else:  # nobody could ever get at it again, so it isn't kept
@@ -441,6 +446,37 @@ class Accounts:
         row["asker_name"] = asker["name"] if asker else "A teammate"
         row["expired"] = row["created"] < time.time() - REQUEST_DAYS * DAY
         return row
+
+    # ------------------------------------------------ was this the right person?
+
+    def vote(self, team_id: str, voter_id: str, topic: list[str], named_id: str | None, right_id: str | None) -> None:
+        """What one person said about an answer: who it named first, and who was right (None: not them, and they
+        don't know who). Only the topic's words are kept, never the question. Saying it again replaces it."""
+        if voter_id in (named_id, right_id):
+            raise AccountError("You can't pick yourself. Your notes are the place to say what you own.")
+        for person in {named_id, right_id} - {None}:
+            if self.role(team_id, person) is None:
+                raise AccountError("They're not on this team.")
+        self._do("INSERT INTO votes (team_id, voter_id, topic, named_id, right_id, created) VALUES (?, ?, ?, ?, ?, ?) "
+                 "ON CONFLICT (team_id, voter_id, topic) DO UPDATE SET named_id = excluded.named_id, "
+                 "right_id = excluded.right_id, created = excluded.created",
+                 (team_id, voter_id, " ".join(sorted(topic)), named_id, right_id, time.time()))
+
+    def unvote(self, team_id: str, voter_id: str, topic: list[str]) -> None:
+        self._do("DELETE FROM votes WHERE team_id = ? AND voter_id = ? AND topic = ?",
+                 (team_id, voter_id, " ".join(sorted(topic))))
+
+    def votes(self, team_id: str) -> list[dict]:
+        """A team's votes the way ranking.Ranking takes them, newest first. Never sent to anyone: who said what
+        about whom stays here."""
+        return [{"voter": r["voter_id"], "topic": r["topic"].split(), "named": r["named_id"], "right": r["right_id"]}
+                for r in self._all("SELECT voter_id, topic, named_id, right_id FROM votes WHERE team_id = ? "
+                                   "ORDER BY created DESC, voter_id", (team_id,))]
+
+    def right_so_far(self, team_id: str) -> dict:
+        """How many answers a team said were right, of how many."""
+        return self._one("SELECT COUNT(*) AS votes, COALESCE(SUM(named_id = right_id), 0) AS right FROM votes "
+                         "WHERE team_id = ?", (team_id,))
 
     def email_of(self, user_id: str) -> str | None:
         """Where to email someone: the address on their account, else one from a sign-in."""
@@ -655,7 +691,7 @@ class Accounts:
         self._drop_team(team_id)
 
     def _drop_team(self, team_id: str) -> None:
-        for table in ("members", "connections", "invites", "notes", "rules", "requests", "slack_workspaces",
+        for table in ("members", "connections", "invites", "notes", "rules", "requests", "votes", "slack_workspaces",
                       "gh_installations", "ms_tenants"):
             self._do(f"DELETE FROM {table} WHERE team_id = ?", (team_id,))
         self._do("DELETE FROM teams WHERE id = ?", (team_id,))
@@ -776,6 +812,7 @@ class Accounts:
         for name, sql, args in (("sessions", "DELETE FROM sessions WHERE expires < ?", (now,)),
                                 ("invites", "DELETE FROM invites WHERE expires < ? OR uses_left < 1", (now,)),
                                 ("requests", "DELETE FROM requests WHERE created < ?", (now - KEEP_REQUESTS_DAYS * DAY,)),
+                                ("votes", "DELETE FROM votes WHERE created < ?", (now - KEEP_VOTES_DAYS * DAY,)),
                                 ("notices", "DELETE FROM held_notices WHERE request_id NOT IN "
                                             "(SELECT id FROM requests WHERE status = 'pending')", ()),
                                 ("ai", "DELETE FROM oauth_tokens WHERE expires < ?", (now,)),
@@ -813,6 +850,7 @@ class Accounts:
         for sql in ("DELETE FROM rules WHERE owner_id = ? OR viewer = ?",
                     "DELETE FROM requests WHERE owner_id = ? OR asker_id = ?"):
             self._do(sql, (user_id, user_id))
+        self._do("DELETE FROM votes WHERE ? IN (voter_id, named_id, right_id)", (user_id,))
         for table, column in (("notes", "user_id"), ("prefs", "user_id"), ("sessions", "user_id"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_people", "user_id"),
                               ("seen_notices", "user_id"), ("oauth_codes", "user_id"), ("oauth_tokens", "user_id"),
@@ -847,9 +885,11 @@ class Accounts:
                               ("requests", "asker_id"), ("identities", "user_id"), ("connections", "added_by"),
                               ("invites", "created_by"), ("teams", "created_by"), ("slack_workspaces", "installed_by"),
                               ("busy", "user_id"), ("held_notices", "owner_id"), ("ms_tenants", "installed_by"),
-                              ("ms_people", "user_id"), ("oauth_tokens", "user_id"), ("seen_notices", "user_id")):
+                              ("ms_people", "user_id"), ("oauth_tokens", "user_id"), ("seen_notices", "user_id"),
+                              ("votes", "voter_id"), ("votes", "named_id"), ("votes", "right_id")):
             # Where both accounts had a row (the same team, say), the web account's stays.
             self._do(f"UPDATE OR IGNORE {table} SET {column} = ? WHERE {column} = ?", (b, a))
+        self._do("DELETE FROM votes WHERE voter_id IN (named_id, right_id)")  # one account's vote on the other
         self._do("UPDATE members SET role = 'owner' WHERE user_id = ? AND team_id IN "
                  "(SELECT team_id FROM members WHERE user_id = ? AND role = 'owner')", (b, a))
         for team in self.teams_of(b):

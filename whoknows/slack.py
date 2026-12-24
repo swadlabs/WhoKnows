@@ -116,11 +116,33 @@ def answer_blocks(result: dict) -> list[dict]:
                        f"them.{busy} You'll get a DM when they answer."}})
     if left_out(result):
         blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": _plain(left_out(result))}]})
+    if result.get("vote"):
+        blocks += vote_blocks(result["vote"])
     if result.get("notice"):  # once per person (notice.py)
         n = result["notice"]
         blocks += [{"type": "divider"}, {"type": "section", "text": {"type": "mrkdwn", "text":
                     f":information_source: *{_plain(n['title'])}*\n{_plain(n['text'])}\n<{n['link']}|What we read and why>"}}]
     return blocks
+
+
+def vote_blocks(vote: dict) -> list[dict]:
+    """Under an answer: was this the right person? With nobody named, who is it instead."""
+    if not vote["named"]:
+        return [{"type": "actions", "elements": [{"type": "button", "action_id": "vote_no", "value": vote["ticket"],
+                                                  "text": {"type": "plain_text", "text": "I know who to ask"}}]}]
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": f"Was {_plain(vote['named']['name'])} the right person?"}},
+            {"type": "actions", "elements": [
+                {"type": "button", "action_id": f"vote_{said}", "value": vote["ticket"],
+                 "text": {"type": "plain_text", "text": label}} for said, label in (("yes", "Yes"), ("no", "No"))]}]
+
+
+def pick_blocks(ticket: str, others: list[dict]) -> list[dict]:
+    """Who was right, then. A row holds 25 buttons, and only a button has room for the ticket."""
+    buttons = [{"type": "button", "action_id": f"vote_pick_{n}", "value": f"{ticket} {m['id']}",
+                "text": {"type": "plain_text", "text": m["name"][:70]}} for n, m in enumerate(others[:24])]
+    more = " If they're not here, ask the same thing in the web app and pick them there." if len(others) > 24 else ""
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": f"Thanks. Who's the right person, if you know?{more}"}},
+            {"type": "actions", "elements": buttons}]
 
 
 def request_blocks(req: dict, done: str | None = None) -> list[dict]:
@@ -141,6 +163,9 @@ def request_blocks(req: dict, done: str | None = None) -> list[dict]:
 DONE = {"always": "You chose *Always allow*: they see this, and their agent quotes you from now on.",
         "once": "You chose *Allow once*: they see this quote. Next time their agent asks again.",
         "deny": "You chose *Deny*: nothing was shared."}
+
+
+THANKS = "Thanks. That helps your team's next answers about this."
 
 
 class Slack:
@@ -473,6 +498,8 @@ class Slack:
                     else:
                         self._respond(payload.get("response_url", ""), {"replace_original": True, "text": done,
                                                                          "blocks": request_blocks(req, done)})
+                elif aid.startswith("vote_"):
+                    self._vote(aid, value, me, payload.get("response_url", ""))
                 elif aid in ("mode_share", "mode_ask"):
                     self.accounts.set_sharing(ws["team_id"], me["id"], aid.removeprefix("mode_"))
                     self.home(ws, me)
@@ -494,6 +521,26 @@ class Slack:
             except AccountError as e:
                 self.call(ws["bot_token"], "chat.postEphemeral", channel=user.get("id"), user=user.get("id"), text=str(e))
         return {}
+
+    def _vote(self, action: str, value: str, me: dict, response_url: str) -> None:
+        """Yes or no under an answer, or who it was instead. The answer stays where it is; only they see the reply."""
+        from .accounts import AccountError
+
+        ticket, _, right = value.partition(" ")
+        picked = action.startswith("vote_pick_")
+        blocks = None
+        if self.app.limits.wait("vote", me["id"]):
+            text = "That's a lot at once. Try again later."
+        else:
+            try:
+                said = self.app.vote(me["id"], ticket, "yes" if action == "vote_yes" else "no", right if picked else None)
+                text = THANKS
+                if action == "vote_no" and said["others"]:
+                    blocks = pick_blocks(ticket, said["others"])
+            except AccountError as e:
+                text = str(e)
+        self._respond(response_url, {"response_type": "ephemeral", "replace_original": picked, "text": text,
+                                     **({"blocks": blocks} if blocks else {})})
 
     # -------------------------------------------------------------------- events
 
