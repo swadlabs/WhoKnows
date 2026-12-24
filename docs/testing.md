@@ -22,8 +22,9 @@ Where to look for what:
 
 ## On staging
 
-[staging.md](staging.md) sets it up. Start with `tools/smoke.py`, then go
-through these by hand. They need real accounts, so no script covers them.
+[staging.md](staging.md) sets it up. Start with
+`tools/staging.py check` and `tools/smoke.py`, then go through these by hand.
+They need real accounts, so no script covers them.
 
 - [ ] **GitHub sign-in**: sign in, sign out, and decline on GitHub's page (a plain message, not an error page).
 - [ ] **Someone not in `WHOKNOWS_ALLOW`** gets "invite-only".
