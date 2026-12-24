@@ -50,7 +50,7 @@ class Links:
         """{"r", "u"} for a link this server made that hasn't run out, else None."""
         raw, _, sig = str(token or "").partition(".")
         good = _b64(hmac.new(self.key, raw.encode(), hashlib.sha256).digest())
-        if not raw or not hmac.compare_digest(sig, good):
+        if not raw or not hmac.compare_digest(sig.encode(), good.encode()):
             return None
         try:
             data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))

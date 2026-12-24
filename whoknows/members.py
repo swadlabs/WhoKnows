@@ -127,8 +127,9 @@ class MemberTeam:
         self.net.start(0)
 
     def ask(self, member_id: str, question: str, show: int = 5, quote_from: int = 3, rules: dict | None = None,
-            notes: dict | None = None) -> dict:
-        """A member's own agent asks everyone else's, with everyone's notes and sharing rules as they are now."""
+            notes: dict | None = None, votes: list | None = None) -> dict:
+        """A member's own agent asks everyone else's, with everyone's notes, sharing rules and votes as they are now.
+        `topic` and `first` in the answer, what it was about and whose agent was named first, are for voting on it."""
         with self._lock:
             if self.closed:
                 raise Closed()
@@ -137,7 +138,10 @@ class MemberTeam:
                 raise KeyError(member_id)
             self._notes(notes or {})
             self._apply(rules or {})
+            self.net.ranking.votes(votes or [])
             result = ask_from(self.net, agent, question, show, quote_from)
+            result["topic"] = self.net.ranking.about(question)
+            result["first"] = agent.last_hits[0] if agent.last_hits else None
             result["held"] = self._held(member_id, question, agent.last_hits[:quote_from])
             # These agents live for days, and the page about privacy says questions and quotes aren't kept.
             self.net.steps.clear()

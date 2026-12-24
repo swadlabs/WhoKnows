@@ -117,6 +117,7 @@ from .clones import Clone, git_ready
 from .members import Closed, MemberTeam
 from .notify import CHOICES, Links, LogMailer, digest_email, mailer_from_env, page, request_email
 from .seal import Seal, SealError
+from .gate import looks_secret
 from .github_app import GitHubApp, GitHubAppError, NoAccess
 from .reading import Reader
 from .slack import Slack
@@ -124,7 +125,7 @@ from .mcp import McpServer
 from .msteams import MicrosoftTeams
 from .oauth import OAuthError, OAuthServer, consent_page, signin_page
 from .sources import GitHub, Gone, SourceError
-from .notice import files_from, notice
+from .notice import files_from, notice, votes_from, votes_notice
 from .summary import summarizer_from_env
 
 MAX_BODY = 64 * 1024
@@ -137,6 +138,10 @@ HANDOFF_SECONDS = 60     # how long the web app has to trade its one-time code
 TIDY_EVERY = 60 * 60     # how often expired sign-ins, invites and old requests are deleted
 
 # How many times one person may do each thing, and in how many seconds.
+VOTE_DAYS = 14       # how long after an answer someone can say whether it was right: they may need to go and ask first
+TOPIC_WORDS = 12     # of the question's words, kept with a vote
+FEWEST_VOTES = 5     # before a team sees how often its answers were right
+
 LIMITS = {
     "ask": (30, 10 * 60),          # questions
     "team": (5, 24 * 60 * 60),     # new teams
@@ -144,6 +149,7 @@ LIMITS = {
     "connect": (20, 60 * 60),      # connecting or disconnecting repos (each one rebuilds the agents)
     "join": (10, 10 * 60),         # tries at an invite code
     "share": (60, 60 * 60),        # sharing changes and answers to requests
+    "vote": (60, 60 * 60),         # saying whether an answer was right
     "mail": (20, 60 * 60),         # emails to one person about requests (more just wait in the app)
     "register": (200, 60 * 60),    # AI apps registering themselves, all of them together
     "oauth": (60, 10 * 60),        # sign-in tries and token requests from one AI app
@@ -235,6 +241,7 @@ class App:
         self.mailer = mailer or LogMailer(log=False)  # main() passes the real one
         self.summarize = summarize  # summary.py: a few plain words from the shared quotes; off without its key
         self.files_from = files_from(accounts, now())  # repo files are read from this day on (notice.py)
+        self.votes_from = votes_from(accounts, now())  # and answers ask if they were right from this one
         self.links = Links(signin.secret)
         self.background = background  # send email on its own thread, so asking never waits on it
         self.app_url = app_url or None  # the web app's page, for links sent from Slack
@@ -360,13 +367,16 @@ class App:
             return _error(401, "Sign in first.")
 
         if path == "/api/me" and method == "GET":
-            told = self.accounts.saw_notice(me["id"], self.notice()["id"])
+            note = self.notice_for(me["id"])
             return _json(200, {"user": me, "teams": self.accounts.teams_of(me["id"]),
                                "waiting_on_you": self.accounts.waiting_on(me["id"]),
-                               **({} if told else {"notice": self.notice()})})
+                               **({"notice": note} if note else {})})
         if path == "/api/me/notice" and method == "POST":  # "Got it" on the web app's banner
-            self.accounts.mark_notice(me["id"], self.notice()["id"])
-            return _json(200, {"seen": True})
+            shown = self.notice_for(me["id"])
+            if shown and data.get("id") in (None, shown["id"]):  # not one they haven't been shown yet
+                self.accounts.mark_notice(me["id"], shown["id"])
+            after = self.notice_for(me["id"])
+            return _json(200, {"seen": True, **({"notice": after} if after else {})})
         if path == "/api/me" and method == "DELETE":
             if str(data.get("confirm", "")).strip().lower() != "delete my account":
                 return _error(400, 'Type "delete my account" to confirm.')
@@ -458,9 +468,10 @@ class App:
                                "members": self._members(team_id, me["id"], role),
                                "connections": self.repo_states(team_id),
                                "private_repos": self.gh_app.on,
+                               **self._right_so_far(team_id),
                                "installations": [{"account": i["account"]} for i in self.accounts.installations(team_id)]})
         action = {"/invites": "invite", "/connections": "connect", "/ask": "ask",
-                  "/sharing": "share", "/requests": "share", "/notes": "share"}.get(rest)
+                  "/sharing": "share", "/requests": "share", "/notes": "share", "/votes": "vote"}.get(rest)
         if action and method in ("POST", "DELETE"):
             if wait := self.limits.wait(action, me["id"]):
                 return _slow_down(wait)
@@ -479,6 +490,8 @@ class App:
             return _json(200, {"ok": True})
         if rest == "/ask" and method == "POST" and not cid:
             return self._ask(team_id, me, data)
+        if rest == "/votes" and method == "POST" and not cid:
+            return _json(200, self.vote(me["id"], data.get("ticket"), data.get("said"), data.get("right"), team_id))
         if rest == "/notes" and method == "GET" and not cid:
             return _json(200, self.accounts.note(team_id, me["id"]))
         if rest == "/notes" and method == "POST" and not cid:
@@ -770,8 +783,52 @@ class App:
         except AskError as e:
             return _error(e.status, str(e))
 
-    def notice(self) -> dict:
-        return notice(self.files_from)
+    def notice_for(self, user_id: str) -> dict | None:
+        """The first change this person hasn't been told about yet, one at a time."""
+        return next((n for n in (notice(self.files_from), votes_notice(self.votes_from))
+                     if not self.accounts.saw_notice(user_id, n["id"])), None)
+
+    # -------------------------------------------------- was this the right person?
+
+    def _votable(self, team_id: str, user_id: str, question: str, topic: list[str], first: str | None) -> dict:
+        """What an answer needs to be voted on: a signed ticket that says what it was about and who it named first, so
+        nobody can vote on an answer they never got, and who else it could be. Nothing before the day in the notice,
+        or when the question has a key in it, whose pieces would be kept with the topic."""
+        others = [{"id": m["id"], "name": m["name"]} for m in self.accounts.members(team_id) if m["id"] != user_id]
+        kept = " ".join(sorted(w[:40] for w in topic if not w.isdigit())[:TOPIC_WORDS])  # never a number someone pasted
+        if self.now() < self.votes_from or not kept or not others or looks_secret(question):
+            return {}
+        named = next((m for m in others if m["id"] == first), None)
+        ticket = self.links.make(f"vote:{team_id}:{named['id'] if named else ''}:{kept}", user_id, now=self.now(),
+                                 seconds=VOTE_DAYS * 24 * 3600)
+        return {"vote": {"ticket": ticket, "named": named, "others": [m for m in others if m != named]}}
+
+    def vote(self, user_id: str, ticket, said, right=None, team_id: str | None = None) -> dict:
+        """What someone says about an answer they got: yes, no (and who was right, if they know), or undo."""
+        link = self.links.read(ticket if isinstance(ticket, str) else "", self.now())
+        kind, _, rest = str((link or {}).get("r", "")).partition(":")
+        if kind != "vote" or link["u"] != user_id:
+            raise AccountError("Ask again to say who was right. This answer is too old, or it isn't yours.")
+        team, named, topic = rest.split(":", 2)
+        if team_id not in (None, team) or self.accounts.role(team, user_id) is None:
+            raise AccountError("You're not on that team.")
+        if said not in ("yes", "no", "undo") or not isinstance(right, (str, type(None))) or (said == "yes" and not named):
+            raise AccountError("Say yes, no or undo.")
+        if said == "undo":
+            self.accounts.unvote(team, user_id, topic.split())
+        else:
+            person = named if said == "yes" else right or None
+            if said == "no" and person == named:
+                raise AccountError("That's who the answer named.")
+            self.accounts.vote(team, user_id, topic.split(), named or None, person)
+        others = [{"id": m["id"], "name": m["name"]} for m in self.accounts.members(team) if m["id"] not in (user_id, named)]
+        return {"said": said, "others": others, **self._right_so_far(team)}
+
+    def _right_so_far(self, team_id: str) -> dict:
+        """How often the team's answers were right. Not until there are enough votes that a new one doesn't give away
+        what somebody just said."""
+        so_far = self.accounts.right_so_far(team_id)
+        return {"right_so_far": so_far} if so_far["votes"] >= FEWEST_VOTES else {}
 
     def ask_for(self, team_id: str, user_id: str, question: str, summary: bool = True) -> dict:
         """One member's agent asks everyone else's: the answer, with anything held back turned into requests.
@@ -784,16 +841,17 @@ class App:
             raise AskError(400, f"Keep it under {MAX_QUESTION} characters.")
         if not self.accounts.connections(team_id):
             raise AskError(409, "Connect a repo first, so the agents have something to know.")
-        rules, notes = self.accounts.rules(team_id), self.accounts.notes(team_id)
+        now = {"rules": self.accounts.rules(team_id), "notes": self.accounts.notes(team_id), "votes": self.accounts.votes(team_id)}
         try:
             try:
-                result = self.team_agents(team_id).ask(user_id, question, rules=rules, notes=notes)
+                result = self.team_agents(team_id).ask(user_id, question, **now)
             except Closed:  # newer agents took over between finding these and asking them
-                result = self.team_agents(team_id).ask(user_id, question, rules=rules, notes=notes)
+                result = self.team_agents(team_id).ask(user_id, question, **now)
         except StillReading:
             raise AskError(503, "Your agents are reading your repos for the first time. Ask again in a minute.") from None
         except SourceError as e:
             raise AskError(502, f"Couldn't read a connected repo: {e}.") from None
+        result.update(self._votable(team_id, user_id, question, result.pop("topic"), result.pop("first")))
         unread = [{"repo": c["ref"], "why": c.get("error", "still being read for the first time")}
                   for c in self.repo_states(team_id) if c["state"] != "ready"]
         if unread:  # the others answered, so say what this answer is missing
@@ -813,9 +871,9 @@ class App:
                     self.accounts.hold_notice(rid, held["owner"])
         result["waiting"] = waiting
         # Anyone not yet told about a change hears it here, once, in whatever app they asked from.
-        if not self.accounts.saw_notice(user_id, self.notice()["id"]):
-            result["notice"] = self.notice()
-            self.accounts.mark_notice(user_id, self.notice()["id"])
+        if note := self.notice_for(user_id):
+            result["notice"] = note
+            self.accounts.mark_notice(user_id, note["id"])
         if summary and self.summarize and result["quotes"]:
             try:
                 text = self.summarize(question, result["quotes"])

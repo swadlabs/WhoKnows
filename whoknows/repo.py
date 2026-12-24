@@ -46,6 +46,7 @@ right wrong break broke broken thing write wrote written why who what know knows
 GENERIC = _GENERIC | {search.stem(w) for w in _GENERIC}
 SKIP = re.compile(r"(?i)(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|cargo\.lock|go\.sum)$"
                   r"|\.(png|jpe?g|gif|svg|ico|webp|zip|gz|woff2?|ttf|min\.js|map|lock)$")
+VOUCHED = "a teammate said they're the one to ask"
 BESIDES = re.compile(r"(?i)(^|/)(tests?|docs?|__tests__|\.github)/|\.(md|rst|txt|lock)$|(^|/)test_|[._]test\.")
 BOT = re.compile(r"(?i)\[bot\]|dependabot|github-actions|pre-commit-ci|renovate|^noreply@github\.com$")
 CODEOWNERS = ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")
@@ -331,10 +332,12 @@ class RepoAgent(PersonalAgent):
                        not BESIDES.search(claim.part), RANK[claim.level], claim.when)
                 if best is None or key > best[0]:
                     best = (key, claim)
-        if not best:
-            return {"answer": "no"}
+        if not best:  # nothing of their own about it, but someone who asked before said they're the one to ask
+            return {"answer": "claims", "why": VOUCHED, "score": weight["score"], "cover": weight["cover"]}
         claim = best[1]
         why = claim.why if self.open_to(sender) else (claim.bare or claim.why)
+        if weight["vouched"]:
+            why = f"{why}, and {VOUCHED}"
         return {"answer": claim.level, "part": claim.part, "why": why, "when": claim.when,
                 "score": weight["score"], "cover": weight["cover"]}
 
@@ -410,7 +413,7 @@ def ask_from(net, asker, question: str, show: int = 5, quote_from: int = 3) -> d
     replies = {pid: r for pid, r in replies.items() if r.get("answer") in RANK}
     # The asker isn't named, but their own work counts: if it's mostly theirs, nobody else is a sure thing.
     want = net.ranking.about(question)
-    mine = net.ranking.weigh(asker.id, want) if isinstance(asker, RepoAgent) else None
+    mine = net.ranking.weigh(asker.id, want, votes=False) if isinstance(asker, RepoAgent) else None
     sure, named = ranking.decide(replies, mine, len(want))
     hits = [(pid, replies[pid]) for pid in named]
     asker.last_hits = named

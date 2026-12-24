@@ -20,7 +20,7 @@ export const LEGAL = {
   /** Notice before shutting the service down. */
   noticeDays: "30",
   /** The day these pages went live, or last changed in a way that matters. */
-  updated: "December 22, 2026",
+  updated: "December 24, 2026",
 };
 
 /** Whether anything above is still a placeholder. */

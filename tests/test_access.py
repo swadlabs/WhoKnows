@@ -21,7 +21,7 @@ TEAM_ROUTES = [
     ("DELETE", "/connections/<id>", {}), ("POST", "/leave", {}), ("POST", "/ask", {"question": "who knows retry?"}),
     ("GET", "/notes", {}), ("POST", "/notes", {"text": "mine now"}), ("GET", "/sharing", {}),
     ("POST", "/sharing", {"default": "share"}), ("DELETE", "/sharing/<id>", {}), ("GET", "/requests", {}),
-    ("POST", "/requests/<id>", {"choice": "always"}),
+    ("POST", "/requests/<id>", {"choice": "always"}), ("POST", "/votes", {"ticket": "x", "said": "yes"}),
 ]
 OWNER_ROUTES = [("POST", "/github/install", {}), ("GET", "/github/repos", {})]
 MY_ROUTES = [

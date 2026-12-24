@@ -8,6 +8,7 @@ answer is whoever really wrote that commit. It goes through the same code as the
     python3 tools/eval_routing.py uv django            some of them
     python3 tools/eval_routing.py --check uv astro     fail if one is more than 3 points below tools/routing_scores.json
     python3 tools/eval_routing.py --save               write new scores there
+    python3 tools/eval_routing.py --votes              what saying "was this the right person?" does instead
 
 Next to it stands the simplest guess there is, always naming whoever commits most, which is hard to beat on a repo
 where one person writes most of the code. "Per author" is the average over people, not questions, so naming the
@@ -175,12 +176,42 @@ def measure(path: Path, name: str, strangers: list | None = None) -> tuple[dict,
             "per_author": percent(sum(authors), len(authors))}, {"sure": sure, "off": off}
 
 
+def measure_votes(path: Path, name: str) -> dict:
+    """Half the questions are asked and voted on, by a different person each. Then the other half, which nobody voted
+    on: with no votes, with votes that name whoever really did it, and with votes that name anyone at all."""
+    right, asked, touched = Counter(), 0, 0
+    pick = random.Random(name)
+    for now, source, logins, questions, _ in moments(path, name):
+        team = MemberTeam([{"id": f"u_{x}", "name": x, "logins": {x}, "emails": set()} for x in [*logins, "nobody-at-all"]],
+                          [source], now=now)
+
+        def ask(question, votes=()):
+            answer = team.ask("u_nobody-at-all", f"who knows about {question}?", votes=list(votes))
+            return answer, answer["who"][0]["person"] if answer["who"] else None
+
+        true, wrong = [], []
+        for i, (question, who) in enumerate(questions[1::2]):
+            answer, _ = ask(question)
+            vote = {"voter": f"v{i}", "topic": answer["topic"], "named": answer["first"]}
+            true.append({**vote, "right": f"u_{who}"})
+            wrong.append({**vote, "right": f"u_{pick.choice(logins)}"})
+        for question, who in questions[0::2]:
+            asked += 1
+            for kind, votes in (("none", ()), ("true", true), ("wrong", wrong)):
+                answer, first = ask(question, votes)
+                right[kind] += first == who
+                touched += kind == "true" and any(team.net.ranking.voted(f"u_{x}", answer["topic"])[0] for x in logins)
+        team.close()
+    return {"questions": asked, "touched": percent(touched, asked), **{k: percent(right[k], asked) for k in ("none", "true", "wrong")}}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     repos = {**CHOSEN_ON, **HELD_OUT}
     parser.add_argument("names", nargs="*", help="some of: " + ", ".join(repos))
     parser.add_argument("--folder", type=Path, help="keep the clones here (default: a temporary folder)")
     parser.add_argument("--check", action="store_true", help="fail when a repo scores worse than it's saved")
+    parser.add_argument("--votes", action="store_true", help="measure what people's votes do, and nothing else")
     parser.add_argument("--save", action="store_true", help="save these scores")
     args = parser.parse_args()
     if unknown := set(args.names) - set(repos):
@@ -191,6 +222,17 @@ def main() -> int:
         folder = args.folder or Path(tmp)
         folder.mkdir(parents=True, exist_ok=True)
         paths = {n: fetch(folder, *repos[n]) for n in args.names or repos}
+        if args.votes:
+            print(f"{'':14} {'asked':>6} {'a vote is near':>15} {'no votes':>9} {'true votes':>11} {'random votes':>13}")
+            rows = {}
+            for n, path in paths.items():
+                v = rows[n] = measure_votes(path, n)
+                print(f"{n:14} {v['questions']:6} {v['touched']:14}% {v['none']:8}% {v['true']:10}% {v['wrong']:12}%", flush=True)
+            for title, group in (("chosen on", CHOSEN_ON), ("held out", HELD_OUT)):
+                if mine := [rows[n] for n in group if n in rows and rows[n]["questions"]]:
+                    a = {k: round(sum(m[k] for m in mine) / len(mine), 1) for k in ("touched", "none", "true", "wrong")}
+                    print(f"{title:14} {'':6} {a['touched']:14}% {a['none']:8}% {a['true']:10}% {a['wrong']:12}%")
+            return 0
         asked = {n: [topic(c["subject"]) for c in by_people(read_history(p, 90, 300, "pinned")) if not DULL.search(c["subject"])]
                  for n, p in paths.items()}
         print(f"{'':12} {'asked':>6} {'first':>7} {'named':>7} {'busiest':>8} {'per author':>11}")

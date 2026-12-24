@@ -9,7 +9,7 @@ from whoknows.accounts import Accounts
 from whoknows.api import App
 from whoknows.auth import SignIn
 from whoknows.msteams import answer_card
-from whoknows.notice import ID, TEXT, notice, start_after
+from whoknows.notice import ID, TEXT, notice, start_after, VOTES_ID
 from whoknows.slack import answer_blocks
 
 
@@ -35,11 +35,14 @@ class NoticeTests(unittest.TestCase):
         self.assertEqual(shown["id"], ID)
         self.assertEqual(shown["title"], "What's changing on December 29, 2026")
         self.maya.go("POST", "/api/me/notice")
+        self.assertEqual(self.maya.go("GET", "/api/me").body["notice"]["id"], VOTES_ID)
+        self.maya.go("POST", "/api/me/notice")
         self.assertNotIn("notice", self.maya.go("GET", "/api/me").body)
 
     def test_the_next_answer_carries_it_once(self):
         ask = lambda: self.maya.go("POST", f"{self.team}/ask", {"question": "which header does each retry send?"}).body
         self.assertEqual(ask()["notice"]["text"], TEXT)
+        self.assertEqual(ask()["notice"]["id"], VOTES_ID)
         self.assertNotIn("notice", ask())
         self.assertNotIn("notice", self.maya.go("GET", "/api/me").body)
 
